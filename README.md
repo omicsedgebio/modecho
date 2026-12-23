@@ -1,32 +1,40 @@
-# ModEcho
+<h1 align="center">ModEcho</h1>
 
-**Two RNA modifications seem to avoid each other, or to go together, on the same molecule. Is that biology, or the sequencer?**
+<p align="center"><b>Do two marks on an RNA molecule really affect each other, or did the sequencer make it look that way?</b></p>
 
-> **Status: early development.** The method works on simulated data. The test on real sequencing data has not been run, so please don't use it for conclusions yet.
+<p align="center">
+<img alt="status: early development" src="https://img.shields.io/badge/status-early%20development-b0501c"/>
+<a href="https://github.com/omicsedgebio/modecho/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/omicsedgebio/modecho/actions/workflows/tests.yml/badge.svg"/></a>
+<a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-33568f"/></a>
+</p>
 
 ## The problem
 
-Nanopore direct RNA sequencing reads modifications such as m6A on single molecules. Several bases sit in the pore at once, so one mark can disturb how its neighbour is read, in two ways:
+RNA molecules carry small chemical **marks**. Scientists look for marks that go together, or avoid each other, because that can hint at how cells control their genes.
 
-```text
-                     really there     what is called    what it looks like
-a mark hides one     ──●──●──────     ──●─────────      "these two avoid each other"
-a mark fakes one     ──●─────────     ──●──○──────      "these two go together"
-```
+Nanopore sequencers can read these marks on single molecules, but marks that sit close together can confuse the reading:
 
-## What ModEcho does
+<p align="center"><img src="docs/img/problem.svg" width="880" alt="Left: two real marks sit close together but the sequencer reports only one, so they seem to avoid each other. Right: there is one real mark but the sequencer reports a second, false one, so two marks seem to go together."/></p>
 
-It measures how strongly **independent** marks appear associated at each distance, using RNA where marks were placed at random. A pair must go beyond that level to count.
+## How ModEcho works
 
-| Label | Meaning |
-|---|---|
-| link beyond artefact | found together more than the artefact explains |
-| exclusion beyond artefact | found together less than the artefact explains |
-| artefact explains it | looks associated, but no more than independent marks do |
-| no association | nothing seen |
-| cannot tell | too few molecules, or no calibration at this distance |
+<p align="center"><img src="docs/img/how-it-works.svg" width="880" alt="Three steps. 1: use RNA whose marks were placed at random, so no two are truly connected. 2: measure the false signal at each distance. 3: compare your pair with it; only what goes beyond the false signal counts."/></p>
+
+## What it tells you
+
+<p align="center"><img src="docs/img/answers.svg" width="880" alt="Five answers. Link beyond artefact: they go together, beyond the false signal. Exclusion beyond artefact: they avoid each other, beyond the false signal. Artefact explains it: the false signal explains it. No association: no connection seen. Cannot tell: not enough evidence to say."/></p>
+
+"Artefact" means a false signal made by the measurement, not by biology.
+
+## Where the project is now
+
+<p align="center"><img src="docs/img/progress.svg" width="880" alt="Step 1, build the method: done, works on simulated data. Step 2, lock the test plan before seeing any result: we are here. Step 3, test on real sequencing data: not done. Step 4, publish the result whatever it shows: not done."/></p>
+
+**Please don't use ModEcho for conclusions yet.** It has not been tested on real sequencing data. The [test plan](docs/PROTOCOL.md) says what will count as success or failure.
 
 ## Try it
+
+There is no ready-made command yet. You can install the code and run its checks on simulated data:
 
 ```bash
 git clone https://github.com/omicsedgebio/modecho
@@ -35,16 +43,12 @@ pip install -e '.[dev]'
 pytest
 ```
 
-## How it will be tested
+## Good to know
 
-The plan, data and pass marks are in [docs/PROTOCOL.md](docs/PROTOCOL.md). They are fixed before the data are analysed, and the result will be published either way.
-
-## Limits
-
-- Not a modification caller: it checks calls you already have.
-- Finding real exclusion has only been shown in simulation, because no RNA with known exclusive pairs was found.
-- Not tested on natural RNA. Research use only.
+- ModEcho does not find marks. It checks marks that other software has already found.
+- We found no public RNA with marks known to avoid each other, so that answer has only been checked in simulation.
+- It has not been tested on RNA from living cells. For research use only.
 
 ## Data and licence
 
-Test data: Diensthuber et al., *Nucleic Acids Research* 2026, [doi:10.1093/nar/gkag349](https://doi.org/10.1093/nar/gkag349), ENA PRJEB91026. Code: MIT.
+The test will use public data from Diensthuber et al., *Nucleic Acids Research* 2026 ([paper](https://doi.org/10.1093/nar/gkag349), ENA accession PRJEB91026). The code is under the [MIT licence](LICENSE).

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 366" width="880" height="366" role="img" aria-labelledby="t d">
+<title id="t">How ModEcho works, in three steps</title>
+<desc id="d">Step 1: use RNA whose marks were placed at random, so no two are truly connected. Step 2: measure the false signal the sequencer creates at each distance. Step 3: compare your pair with the false signal at the same distance; only what goes beyond it counts. Illustration, not data.</desc>
+<style>
+  :root{--bg:#ffffff;--ink:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--blue:#33568f;--orange:#b0501c;--green:#1a7f37;--band:#dfe5eb}
+  @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--ink:#e6edf3;--muted:#9198a1;--line:#3d444d;--soft:#151b23;--blue:#6f9ad6;--orange:#e0824f;--green:#3fb950;--band:#2b333d}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:var(--ink);font-size:15px}
+  .card{fill:var(--bg);stroke:var(--line)} .box{fill:var(--soft);stroke:var(--line)}
+  .t{font-size:19px;font-weight:700} .h{font-size:16px;font-weight:700} .m{font-size:14px;fill:var(--muted)}
+  .strand{stroke:var(--line);stroke-width:4;stroke-linecap:round}
+  .bead{fill:var(--bg);stroke:var(--muted);stroke-width:1.6}
+  .real{fill:var(--blue);stroke:var(--blue);stroke-width:1.6}
+  .fake{fill:var(--orange);stroke:var(--orange);stroke-width:1.6}
+  .missed{fill:var(--bg);stroke:var(--orange);stroke-width:2.6;stroke-dasharray:5 4}
+  .o{fill:var(--orange);font-weight:700} .b{fill:var(--blue);font-weight:700}
+
+  .fbar{fill:var(--orange);opacity:.75} .pbar{fill:var(--blue)} .axis{stroke:var(--muted);stroke-width:1.5}
+  .lim{stroke:var(--orange);stroke-width:2.4;stroke-dasharray:6 5}
+  .arr{fill:none;stroke:var(--muted);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .r{animation:r1 12s infinite} .g{transform-box:fill-box;transform-origin:bottom}
+  .r2{animation-name:r2}.r3{animation-name:r3}.r4{animation-name:r4}.r5{animation-name:r5}
+  .g1{animation:g1 12s infinite}.g2{animation:g2 12s infinite}.g3{animation:g3 12s infinite}.g4{animation:g4 12s infinite}.g5{animation:g5 12s infinite}
+  .g6{animation:g6 12s infinite}.g7{animation:g7 12s infinite} .s3{animation:s3 12s infinite} .v1{animation:v1 12s infinite} .v2{animation:v2 12s infinite}
+  @keyframes r1{0%,2%{opacity:.1}6%,96%{opacity:1}100%{opacity:.1}}
+  @keyframes r2{0%,4%{opacity:.1}8%,96%{opacity:1}100%{opacity:.1}}
+  @keyframes r3{0%,6%{opacity:.1}10%,96%{opacity:1}100%{opacity:.1}}
+  @keyframes r4{0%,8%{opacity:.1}12%,96%{opacity:1}100%{opacity:.1}}
+  @keyframes r5{0%,10%{opacity:.1}14%,96%{opacity:1}100%{opacity:.1}}
+  @keyframes g1{0%,20%{transform:scaleY(0)}27%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes g2{0%,23%{transform:scaleY(0)}30%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes g3{0%,26%{transform:scaleY(0)}33%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes g4{0%,29%{transform:scaleY(0)}36%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes g5{0%,32%{transform:scaleY(0)}39%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes g6{0%,48%{transform:scaleY(0)}55%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes g7{0%,62%{transform:scaleY(0)}69%,96%{transform:scaleY(1)}100%{transform:scaleY(0)}}
+  @keyframes s3{0%,42%{opacity:0}46%,96%{opacity:1}100%{opacity:0}}
+  @keyframes v1{0%,55%{opacity:0}59%,96%{opacity:1}100%{opacity:0}}
+  @keyframes v2{0%,69%{opacity:0}73%,96%{opacity:1}100%{opacity:0}}
+  /* start on the finished picture, then replay */
+  .r,.g,.s3,.v1,.v2{animation-delay:-10.2s}
+  @media (prefers-reduced-motion:reduce){.r,.g,.s3,.v1,.v2{animation:none}}
+</style>
+<rect x="0.5" y="0.5" width="879" height="365" rx="12" class="card"/>
+<text class="t" x="22" y="36">ModEcho learns what “false” looks like, then checks your marks against it</text>
+<g transform="translate(20 0)"><rect class="box" x="0" y="58" width="260" height="270" rx="10"/>
+<text class="h" x="18" y="86">1. Use RNA we understand</text>
+<g class="r r1"><line class="strand" x1="22" x2="238" y1="116" y2="116"/><circle class="bead" cx="34" cy="116" r="9"/><circle class="real" cx="66" cy="116" r="9"/><circle class="bead" cx="98" cy="116" r="9"/><circle class="bead" cx="130" cy="116" r="9"/><circle class="bead" cx="162" cy="116" r="9"/><circle class="real" cx="194" cy="116" r="9"/><circle class="bead" cx="226" cy="116" r="9"/></g><g class="r r2"><line class="strand" x1="22" x2="238" y1="146" y2="146"/><circle class="bead" cx="34" cy="146" r="9"/><circle class="bead" cx="66" cy="146" r="9"/><circle class="bead" cx="98" cy="146" r="9"/><circle class="real" cx="130" cy="146" r="9"/><circle class="bead" cx="162" cy="146" r="9"/><circle class="bead" cx="194" cy="146" r="9"/><circle class="bead" cx="226" cy="146" r="9"/></g><g class="r r3"><line class="strand" x1="22" x2="238" y1="176" y2="176"/><circle class="real" cx="34" cy="176" r="9"/><circle class="bead" cx="66" cy="176" r="9"/><circle class="bead" cx="98" cy="176" r="9"/><circle class="bead" cx="130" cy="176" r="9"/><circle class="real" cx="162" cy="176" r="9"/><circle class="bead" cx="194" cy="176" r="9"/><circle class="real" cx="226" cy="176" r="9"/></g><g class="r r4"><line class="strand" x1="22" x2="238" y1="206" y2="206"/><circle class="bead" cx="34" cy="206" r="9"/><circle class="bead" cx="66" cy="206" r="9"/><circle class="real" cx="98" cy="206" r="9"/><circle class="bead" cx="130" cy="206" r="9"/><circle class="bead" cx="162" cy="206" r="9"/><circle class="bead" cx="194" cy="206" r="9"/><circle class="real" cx="226" cy="206" r="9"/></g><g class="r r5"><line class="strand" x1="22" x2="238" y1="236" y2="236"/><circle class="bead" cx="34" cy="236" r="9"/><circle class="real" cx="66" cy="236" r="9"/><circle class="bead" cx="98" cy="236" r="9"/><circle class="real" cx="130" cy="236" r="9"/><circle class="bead" cx="162" cy="236" r="9"/><circle class="bead" cx="194" cy="236" r="9"/><circle class="bead" cx="226" cy="236" r="9"/></g>
+<text class="m" x="18" y="288">Marks were placed at random,</text><text class="m" x="18" y="308">so no two are truly connected.</text></g>
+<path class="arr" d="M287 190h14m-6 -6l6 6l-6 6"/>
+<g transform="translate(310 0)"><rect class="box" x="0" y="58" width="260" height="270" rx="10"/>
+<text class="h" x="18" y="86">2. Measure the false signal</text>
+<rect class="fbar g g1" x="34" y="150" width="30" height="96" rx="3"/><rect class="fbar g g2" x="74" y="172" width="30" height="74" rx="3"/><rect class="fbar g g3" x="114" y="196" width="30" height="50" rx="3"/><rect class="fbar g g4" x="154" y="218" width="30" height="28" rx="3"/><rect class="fbar g g5" x="194" y="234" width="30" height="12" rx="3"/>
+<line class="axis" x1="22" x2="238" y1="246" y2="246"/>
+<text class="m" x="24" y="264">close together</text><text class="m" x="238" y="264" text-anchor="end">far apart</text>
+<text class="m" x="18" y="288">Any connection seen here is false.</text><text class="m" x="18" y="308">We measure it at every distance.</text></g>
+<path class="arr" d="M577 190h14m-6 -6l6 6l-6 6"/>
+<g transform="translate(600 0)"><rect class="box" x="0" y="58" width="260" height="270" rx="10"/>
+<text class="h" x="18" y="86">3. Compare your pair</text>
+<g class="s3"><line class="lim" x1="22" x2="238" y1="180" y2="180"/><text class="o" x="22" y="172" style="font-size:14px">false signal</text></g>
+<rect class="pbar g g6" x="56" y="204" width="44" height="42" rx="3"/><rect class="pbar g g7" x="166" y="116" width="44" height="130" rx="3"/>
+<line class="axis" x1="22" x2="238" y1="246" y2="246"/>
+<text class="m v1" x="78" y="264" text-anchor="middle">may be false</text><text class="b v2" x="188" y="264" text-anchor="middle" style="font-size:14px">goes beyond</text>
+<text class="m" x="18" y="288">Only what goes beyond the</text><text class="m" x="18" y="308">false signal counts.</text></g>
+<text class="m" x="440" y="350" text-anchor="middle">Illustration, not measured data.</text>
+</svg>
