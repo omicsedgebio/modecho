@@ -24,7 +24,8 @@ jobs:
           echo "c4231e520c15c7728fa2b309ab5d45ae5ecd515b77de435cc6365355dded2ad5  ref.fa" | sha256sum -c
       - name: Full run needs a locked protocol
         if: inputs.mode == 'full'
-        run: grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL.md
+        run: |
+          grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL.md
       - run: python -m experiment.extract ref.fa work ${{ inputs.mode == 'preflight' && '--preflight' || '' }}
       - if: inputs.mode == 'full'
         run: python -m experiment.analyze work results.json
