@@ -1,0 +1,127 @@
+"""Stream the archive, keep only the BAMs we need, and save each as call matrices.
+
+    python -m experiment.extract REF.fa OUT_DIR [--preflight]
+
+The BAMs sit in front of ~470 GB of raw signal, so we stop reading as soon as every wanted BAM has been seen.
+--preflight reports tags, read counts and coverage only. It computes no modification rates.
+"""
+
+import hashlib
+import json
+import re
+import sys
+import tarfile
+import urllib.request
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pysam
+
+from experiment.samples import CALLS, LEVELS, UNMODIFIED, URL, wanted_barcodes
+from modecho.reads import call_matrix
+
+MAX_READS = 3000  # per construct and barcode
+
+
+def read_fasta(path):
+    seqs = {}
+    for line in Path(path).read_text().splitlines():
+        if line.startswith(">"):
+            name = line[1:].split()[0]
+            seqs[name] = ""
+        else:
+            seqs[name] += line.strip().upper().replace("U", "T")
+    return seqs
+
+
+def stream_bams(fileobj, out_dir, wanted):
+    """Write wanted BAMs to out_dir, yielding (barcode, path). Fails if the archive ends or raw signal starts first."""
+    left = set(wanted)
+    with tarfile.open(fileobj=fileobj, mode="r|gz") as tar:
+        for member in tar:
+            m = re.search(r"bc_(\d+)_s\.bam$", member.name)
+            if m and int(m[1]) in left:
+                path = Path(out_dir) / f"bc{int(m[1])}.bam"
+                with open(path, "wb") as fh:
+                    src = tar.extractfile(member)
+                    while block := src.read(1 << 20):
+                        fh.write(block)
+                if path.stat().st_size != member.size:
+                    raise OSError(f"{path}: incomplete")
+                left.discard(int(m[1]))
+                yield int(m[1]), path
+                if not left:
+                    return
+            elif member.name.endswith(".pod5"):
+                break
+    raise RuntimeError(f"barcodes not found before the raw signal: {sorted(left)}")
+
+
+def mods_for(barcode):
+    if barcode in UNMODIFIED:
+        return list(CALLS)
+    return [mod for mod, levels in LEVELS.items() if any(barcode in reps for reps in levels.values())]
+
+
+def usable(read):
+    return not (read.is_unmapped or read.is_reverse or read.is_secondary or read.is_supplementary)
+
+
+def preflight(barcode, path):
+    codes, reads = Counter(), Counter()
+    with pysam.AlignmentFile(path) as bam:  # opening checks the end-of-file marker
+        for r in bam.fetch(until_eof=True):
+            if usable(r):
+                reads[r.reference_name] += 1
+                tag = r.get_tag("MM") if r.has_tag("MM") else ""
+                codes.update(re.findall(r"([A-Z][+-][^,;]+)", tag))
+    return {"barcode": barcode, "reads": dict(reads), "codes": dict(codes)}
+
+
+def matrices(barcode, path, ref, out_dir):
+    ids = {}
+    with pysam.AlignmentFile(path) as bam:
+        for r in bam.fetch(until_eof=True):
+            if usable(r):
+                ids.setdefault(r.reference_name, []).append(hashlib.sha1(r.query_name.encode()).hexdigest())
+    # smallest hashes: a random-looking choice that is the same on every run
+    cut = {c: sorted(h)[:MAX_READS][-1] for c, h in ids.items()}
+    chosen = {c: [] for c in ids}
+    with pysam.AlignmentFile(path) as bam:
+        for r in bam.fetch(until_eof=True):
+            if usable(r) and hashlib.sha1(r.query_name.encode()).hexdigest() <= cut[r.reference_name]:
+                chosen[r.reference_name].append(r)
+    shapes = {}
+    for contig, reads in chosen.items():
+        for mod in mods_for(barcode):
+            m, pos = call_matrix(reads, ref[contig], *CALLS[mod])
+            np.savez_compressed(Path(out_dir) / f"{mod}.bc{barcode}.{contig}.npz", calls=m, positions=pos)
+            shapes[f"{mod}.{contig}"] = m.shape
+    return {"barcode": barcode, "shapes": shapes}
+
+
+def work(job):
+    barcode, path, ref, out_dir, check_only = job
+    try:
+        return preflight(barcode, path) if check_only else matrices(barcode, path, ref, out_dir)
+    finally:
+        Path(path).unlink()  # our own temporary copy; frees disk for the next BAM
+
+
+def main(argv):
+    ref, out_dir, check_only = read_fasta(argv[0]), Path(argv[1]), "--preflight" in argv
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(URL, timeout=120) as response, ProcessPoolExecutor() as pool:
+        jobs = [
+            pool.submit(work, (b, p, ref, out_dir, check_only))
+            for b, p in stream_bams(response, out_dir, wanted_barcodes())
+        ]
+        report = [j.result() for j in jobs]
+    name = "preflight.json" if check_only else "extract.json"
+    (out_dir / name).write_text(json.dumps(sorted(report, key=lambda r: r["barcode"]), indent=1))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

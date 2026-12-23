@@ -1,0 +1,36 @@
+name: experiment
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: preflight checks the files only; full runs docs/PROTOCOL.md
+        type: choice
+        options: [preflight, full]
+        default: preflight
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e .
+      - name: Reference sequences (pinned)
+        run: |
+          curl -fsSL --retry 5 -o ref.fa https://raw.githubusercontent.com/novoalab/ONT_basecalling_models/f370070c03fe0eeae842ccbc5bebb243632be3a8/ref/synthetic/curlcake_constructs_EcoRV_BamHI_digestion.fasta
+          echo "c4231e520c15c7728fa2b309ab5d45ae5ecd515b77de435cc6365355dded2ad5  ref.fa" | sha256sum -c
+      - name: Full run needs a locked protocol
+        if: inputs.mode == 'full'
+        run: grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL.md
+      - run: python -m experiment.extract ref.fa work ${{ inputs.mode == 'preflight' && '--preflight' || '' }}
+      - if: inputs.mode == 'full'
+        run: python -m experiment.analyze work results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.mode }}
+          path: |
+            work/*.json
+            results.json

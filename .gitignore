@@ -1,0 +1,15 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.env*
+*.bam
+*.bai
+*.pod5
+*.fast5
+*.fastq*
+*.tar.gz
+data/
+work/
