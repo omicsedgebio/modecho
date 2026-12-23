@@ -12,7 +12,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,9 +27,11 @@ jobs:
         run: |
           grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL.md
       - run: python -m experiment.extract ref.fa work ${{ inputs.mode == 'preflight' && '--preflight' || '' }}
+        timeout-minutes: 300  # shorter than the job limit, so the reports are still uploaded
       - if: inputs.mode == 'full'
         run: python -m experiment.analyze work results.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ${{ inputs.mode }}
           path: |

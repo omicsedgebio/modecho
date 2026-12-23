@@ -3,7 +3,8 @@
     python -m experiment.extract REF.fa OUT_DIR [--preflight]
 
 The BAMs sit in front of ~470 GB of raw signal, so we stop reading as soon as every wanted BAM has been seen.
---preflight reports tags, read counts and coverage only. It computes no modification rates.
+--preflight reports tags and read counts only. It computes no modification rates.
+Each barcode's report is saved as soon as it is done, so a run that is cut short still leaves what it finished.
 """
 
 import hashlib
@@ -11,6 +12,7 @@ import json
 import re
 import sys
 import tarfile
+import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -106,7 +108,11 @@ def matrices(barcode, path, ref, out_dir):
 def work(job):
     barcode, path, ref, out_dir, check_only = job
     try:
-        return preflight(barcode, path) if check_only else matrices(barcode, path, ref, out_dir)
+        size = Path(path).stat().st_size
+        report = preflight(barcode, path) if check_only else matrices(barcode, path, ref, out_dir)
+        report["bam_bytes"] = size
+        (Path(out_dir) / f"report.bc{barcode}.json").write_text(json.dumps(report))
+        return report
     finally:
         Path(path).unlink()  # our own temporary copy; frees disk for the next BAM
 
@@ -117,10 +123,11 @@ def main(argv):
     source = ResumingReader(URL)
     try:
         with ProcessPoolExecutor() as pool:
-            jobs = [
-                pool.submit(work, (b, p, ref, out_dir, check_only))
-                for b, p in stream_bams(source, out_dir, wanted_barcodes())
-            ]
+            jobs, start = [], time.time()
+            for b, p in stream_bams(source, out_dir, wanted_barcodes()):
+                jobs.append(pool.submit(work, (b, p, ref, out_dir, check_only)))
+                minutes = (time.time() - start) / 60
+                print(f"{len(jobs)}/33 bc{b} at {source.offset / 1e9:.2f} GB, {minutes:.0f} min", flush=True)
             report = [j.result() for j in jobs]
     finally:
         source.close()

@@ -3,7 +3,7 @@ import io
 import re
 import tarfile
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import pytest
@@ -18,22 +18,23 @@ def serve(data, drop_after=None, versions=("v1",), dead_after=None):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            start = int(re.search(r"bytes=(\d+)-", self.headers["Range"])[1])
+            start, last = map(int, re.search(r"bytes=(\d+)-(\d+)", self.headers["Range"]).groups())
+            part = data[start : last + 1]
             seen.append(start)
             if dead_after is not None and len(seen) > dead_after:
                 self.send_error(503)
                 return
             self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
-            self.send_header("Content-Length", str(len(data) - start))
+            self.send_header("Content-Range", f"bytes {start}-{last}/{len(data)}")
+            self.send_header("Content-Length", str(len(part)))
             self.send_header("ETag", versions[min(len(seen), len(versions)) - 1])
             self.end_headers()
-            self.wfile.write(data[start : start + drop_after] if drop_after else data[start:])
+            self.wfile.write(part[:drop_after] if drop_after else part)
 
         def log_message(self, *args):
             pass
 
-    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}/x", seen
 
@@ -51,13 +52,13 @@ def bam_archive():
 
 def test_dropped_connections_are_resumed_without_losing_bytes(bam_archive, tmp_path):
     data, payload = bam_archive
-    server, url, seen = serve(data, drop_after=70_000)
-    reader = ResumingReader(url, wait=0)
+    server, url, _ = serve(data, drop_after=70_000)
+    reader = ResumingReader(url, wait=0, connections=3, chunk=100_000)
     [(barcode, path)] = list(stream_bams(reader, tmp_path, {1}))
     server.shutdown()
     assert barcode == 1
     assert hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(payload).digest()
-    assert len(seen) >= 4 and seen == sorted(seen)
+    assert reader.reconnects >= 3  # every full chunk was cut at 70,000 bytes and finished on a new connection
 
 
 def test_gives_up_with_an_error_instead_of_returning_a_short_file(bam_archive, tmp_path):
@@ -74,3 +75,14 @@ def test_refuses_to_join_two_versions_of_the_file(bam_archive):
         while reader.read(1 << 16):
             pass
     server.shutdown()
+
+
+def test_chunks_arrive_in_order_and_end_exactly_at_the_end():
+    data = np.random.default_rng(2).bytes(1_000_003)
+    server, url, seen = serve(data)
+    reader = ResumingReader(url, wait=0, connections=4, chunk=64_000)
+    got = b"".join(iter(lambda: reader.read(10_000), b""))
+    reader.close()
+    server.shutdown()
+    assert got == data and reader.offset == len(data)
+    assert len(set(seen)) == 16

@@ -1,10 +1,11 @@
 import io
+import json
 import tarfile
 
 import numpy as np
 import pytest
 
-from experiment import analyze
+from experiment import analyze, extract
 from experiment.extract import stream_bams
 from experiment.samples import LEVELS, TEST, TRAIN, UNMODIFIED, wanted_barcodes
 from tests.simulate import molecules
@@ -63,3 +64,12 @@ def test_a_real_artefact_with_too_few_molecules_is_unclear_not_rare():
     assert analyze.conclude(r)["false_exclusion"] == "UNCLEAR"
     r["artefact"]["mu"][0] = 0.0
     assert analyze.conclude(r)["false_exclusion"] == "RARE"
+
+
+def test_each_report_is_saved_before_the_run_ends(tmp_path, monkeypatch):
+    monkeypatch.setattr(extract, "preflight", lambda barcode, path: {"barcode": barcode, "reads": {}, "codes": {}})
+    bam = tmp_path / "bc1.bam"
+    bam.write_bytes(b"data")
+    extract.work((1, bam, {}, tmp_path, True))
+    assert json.loads((tmp_path / "report.bc1.json").read_text())["bam_bytes"] == 4
+    assert not bam.exists()
