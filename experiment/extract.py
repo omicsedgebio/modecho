@@ -11,7 +11,6 @@ import json
 import re
 import sys
 import tarfile
-import urllib.request
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -19,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pysam
 
+from experiment.download import ResumingReader
 from experiment.samples import CALLS, LEVELS, UNMODIFIED, URL, wanted_barcodes
 from modecho.reads import call_matrix
 
@@ -113,12 +113,17 @@ def work(job):
 def main(argv):
     ref, out_dir, check_only = read_fasta(argv[0]), Path(argv[1]), "--preflight" in argv
     out_dir.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(URL, timeout=120) as response, ProcessPoolExecutor() as pool:
-        jobs = [
-            pool.submit(work, (b, p, ref, out_dir, check_only))
-            for b, p in stream_bams(response, out_dir, wanted_barcodes())
-        ]
-        report = [j.result() for j in jobs]
+    source = ResumingReader(URL)
+    try:
+        with ProcessPoolExecutor() as pool:
+            jobs = [
+                pool.submit(work, (b, p, ref, out_dir, check_only))
+                for b, p in stream_bams(source, out_dir, wanted_barcodes())
+            ]
+            report = [j.result() for j in jobs]
+    finally:
+        source.close()
+        print(f"read {source.offset / 1e9:.1f} GB, {source.reconnects} reconnects")
     name = "preflight.json" if check_only else "extract.json"
     (out_dir / name).write_text(json.dumps(sorted(report, key=lambda r: r["barcode"]), indent=1))
 
