@@ -1,4 +1,4 @@
-"""Stream the archive, keep only the BAMs we need, and save each as call matrices.
+"""Stream the archive, keep only the BAMs we need, and save each as probability matrices.
 
     python -m experiment.extract REF.fa OUT_DIR [--preflight]
 
@@ -20,7 +20,7 @@ import pysam
 
 from experiment.download import ResumingReader
 from experiment.samples import CALLS, LEVELS, UNMODIFIED, URL, wanted_barcodes
-from modecho.reads import call_matrix
+from modecho.reads import load_molecules
 
 MAX_READS = 3000  # per construct and barcode
 
@@ -96,9 +96,10 @@ def matrices(barcode, path, ref, out_dir):
     shapes = {}
     for contig, reads in chosen.items():
         for mod in mods_for(barcode):
-            m, pos = call_matrix(reads, ref[contig], *CALLS[mod])
-            np.savez_compressed(Path(out_dir) / f"{mod}.bc{barcode}.{contig}.npz", calls=m, positions=pos)
-            shapes[f"{mod}.{contig}"] = m.shape
+            m = load_molecules(reads, ref[contig], *CALLS[mod])
+            path = Path(out_dir) / f"{mod}.bc{barcode}.{contig}.npz"
+            np.savez_compressed(path, prob=m.prob, positions=m.positions, identity=m.identity)
+            shapes[f"{mod}.{contig}"] = m.prob.shape
     return {"barcode": barcode, "shapes": shapes}
 
 

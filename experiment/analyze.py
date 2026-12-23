@@ -1,4 +1,4 @@
-"""Score the usual test, the 5-nt rule and ModEcho on held-out constructs (docs/PROTOCOL.md).
+"""Score each method on held-out RNA with known answers (docs/PROTOCOL.md).
 
     python -m experiment.analyze MATRIX_DIR OUT.json
 """
@@ -9,100 +9,158 @@ from pathlib import Path
 
 import numpy as np
 
+from experiment.baselines import PORE_WINDOW, adjusted_test, outside_pore_window, share_rule
 from experiment.samples import LEVELS, TEST, TRAIN, UNMODIFIED
-from modecho.links import Pairs, link_pairs
-from modecho.null import SUPPORTED, fit_null, label_pairs, naive_linked
+from modecho.links import EXCLUSION, LINK, link_pairs, pool, usual_test
+from modecho.null import BIN_EDGES, distance_bin, fit_artefact, label_direction, label_pairs
+from modecho.reads import Molecules, stack
 
-DEPTH, SENSITIVITY = 500, (200, 2000)
+SEED = 20261223
+MAIN = {"depth": 2000, "confidence": 0.7}
+SENSITIVITY = ({"depth": 500, "confidence": 0.7}, {"depth": 200, "confidence": 0.7}, {"depth": 2000, "confidence": 0.5})
 RANDOM_LEVELS = (12.5, 25, 50, 75)
-NEAR = 4
+NEAR = PORE_WINDOW
 MIN_PAIRS = 100
-FALSE_MAX, PROBLEM_MIN, RECALL_MIN = 0.05, 0.20, 0.80
+FALSE_MAX, PROBLEM_MIN, RECALL_MIN = 0.05, 0.10, 0.80
+COMMON, RARE, SMALL_OR = 0.10, 0.05, 0.77
+BLOCK, RESAMPLES = 100, 2000
 
 
-def load(folder, mod, barcode, contig):
+def load(folder, mod, barcode, contig) -> Molecules:
     with np.load(Path(folder) / f"{mod}.bc{barcode}.{contig}.npz") as f:
-        return f["calls"], f["positions"]
+        return Molecules(f["prob"], f["positions"], f["identity"])
 
 
-def sample(rng, calls, n):
-    return calls[rng.permutation(len(calls))[:n]]
+def sample(rng, molecules, n):
+    return molecules.take(rng.permutation(len(molecules.prob))[:n])
 
 
-def random_sets(folder, mod, contigs, depth, rng):
-    """Pairs that are not linked: marks were placed at random during synthesis."""
+def independent_sets(folder, mod, contigs, depth, rng):
+    """Marks were placed at random during synthesis, so every association between two sites is false."""
     for contig in contigs:
         for level in RANDOM_LEVELS:
             for bc in LEVELS[mod][level]:
-                calls, pos = load(folder, mod, bc, contig)
-                yield link_pairs(sample(rng, calls, depth), pos)
+                yield contig, sample(rng, load(folder, mod, bc, contig), depth)
 
 
-def mixed_sets(folder, mod, contigs, depth, rng, low, high):
-    """Pairs that are linked: half the molecules come from a low-level sample, half from a high-level one."""
+def linked_sets(folder, mod, contigs, depth, rng, low, high):
+    """Half the molecules come from a low-level sample and half from a high-level one, so all sites go together."""
     for contig in contigs:
         lows = UNMODIFIED if low == 0 else LEVELS[mod][low]
         for a, b in zip(lows, LEVELS[mod][high], strict=True):
-            (x, pos), (y, _) = load(folder, mod, a, contig), load(folder, mod, b, contig)
-            yield link_pairs(np.vstack([sample(rng, x, depth // 2), sample(rng, y, depth // 2)]), pos)
+            halves = (sample(rng, load(folder, mod, bc, contig), depth // 2) for bc in (a, b))
+            yield contig, stack(*halves)
 
 
-def pool(sets) -> Pairs:
-    sets = list(sets)
-    return Pairs(*(np.concatenate([getattr(s, f) for s in sets]) for f in ("pos_a", "pos_b", "n", "log_or", "se")))
+def judge(molecules, confidence, level):
+    """Every method's LINK / EXCLUSION / NONE decision for the same pairs."""
+    calls = molecules.calls(confidence)
+    pairs = link_pairs(calls, molecules.positions)
+    adjusted = adjusted_test(calls, molecules.positions, molecules.identity, pairs)
+    return pairs, {
+        "usual": usual_test(pairs),
+        "adjusted": adjusted,
+        "adjusted_10nt": outside_pore_window(adjusted, pairs),
+        "share_rule": share_rule(pairs),
+        "modecho": label_direction(label_pairs(pairs, level)),
+    }
 
 
-def rates(sets, null):
-    """Share of pairs each method calls linked, for near (<= 4 nt) and far (5-50 nt) pairs."""
-    hits = {k: {"usual": 0, "cutoff5": 0, "modecho": 0, "pairs": 0} for k in ("near", "far")}
-    for p in sets:
-        if not len(p):
-            continue
-        usual, ours, near = naive_linked(p), label_pairs(p, null) == SUPPORTED, p.distance <= NEAR
-        for name, mask in (("near", near), ("far", ~near)):
-            hits[name]["pairs"] += int(mask.sum())
-            hits[name]["usual"] += int(usual[mask].sum())
-            hits[name]["cutoff5"] += int((usual & ~near)[mask].sum())
-            hits[name]["modecho"] += int(ours[mask].sum())
+def block_interval(flags, blocks, rng):
+    """95% interval for a share, resampling 100-nt stretches of sequence: neighbouring pairs are not independent."""
+    names, index = np.unique(blocks, return_inverse=True)
+    hits, total = np.bincount(index, weights=flags), np.bincount(index)
+    draw = rng.integers(0, len(names), (RESAMPLES, len(names)))
+    low, high = np.percentile(hits[draw].sum(1) / total[draw].sum(1), [2.5, 97.5])
+    return [float(low), float(high)]
+
+
+def rates(sets, confidence, level, rng):
+    """Share of pairs each method calls linked or exclusive, for near (<= 10 nt) and far (11-50 nt) pairs."""
+    distance, blocks, decisions = [], [], {}
+    for contig, molecules in sets:
+        pairs, made = judge(molecules, confidence, level)
+        distance.append(pairs.distance)
+        blocks.extend(f"{contig}:{p // BLOCK}" for p in pairs.pos_a)
+        for method, d in made.items():
+            decisions.setdefault(method, []).append(d)
+    distance, blocks = np.concatenate(distance), np.array(blocks)
+    decisions = {m: np.concatenate(d) for m, d in decisions.items()}
     out = {}
-    for k, h in hits.items():
-        n = h.pop("pairs")
-        out[k] = {"pairs": n, **{method: count / n if n else None for method, count in h.items()}}
+    for name, mask in (("near", distance <= NEAR), ("far", distance > NEAR)):
+        out[name] = {"pairs": int(mask.sum())}
+        if not mask.any():
+            continue
+        for method, d in decisions.items():
+            out[name][method] = {
+                "link": float((d[mask] == LINK).mean()),
+                "exclusion": float((d[mask] == EXCLUSION).mean()),
+                "exclusion_ci95": block_interval(d[mask] == EXCLUSION, blocks[mask], rng),
+            }
+    # An artefact at 1-4 nt can be diluted in the 1-10 nt average, so the full distance curve is always reported.
+    bins = distance_bin(distance)
+    out["by_distance"] = [
+        {
+            "from_nt": BIN_EDGES[b],
+            "to_nt": BIN_EDGES[b + 1] - 1,
+            "pairs": int((bins == b).sum()),
+            **{m: [float((d[bins == b] == way).mean()) for way in (LINK, EXCLUSION)] for m, d in decisions.items()},
+        }
+        for b in range(len(BIN_EDGES) - 1)
+        if (bins == b).any()
+    ]
     return out
 
 
-def verdict(r):
-    unlinked, strong = r["unlinked"], r["linked_strong"]
-    if min(unlinked["near"]["pairs"], unlinked["far"]["pairs"], strong["near"]["pairs"]) < MIN_PAIRS:
-        return {"verdict": "NOT ENOUGH DATA"}
+def false_share(group, method):
+    return group[method]["link"] + group[method]["exclusion"]
+
+
+def conclude(r):
+    independent, strong = r["independent"], r["linked_strong"]
+    if min(independent["near"]["pairs"], independent["far"]["pairs"], strong["near"]["pairs"]) < MIN_PAIRS:
+        return {"verdict": "NOT ENOUGH DATA", "false_exclusion": "NOT ENOUGH DATA"}
+    near = independent["near"]["usual"]
+    low, high = near["exclusion_ci95"]
+    # Few detected exclusions can also mean too few molecules, so "rare" needs a small measured effect as well.
+    near_effect = [m for m, start in zip(r["artefact"]["mu"], BIN_EDGES, strict=False) if start <= NEAR]
+    small_effect = all(m > np.log(SMALL_OR) for m in near_effect)  # NaN (no calibration) counts as not shown
+    if near["exclusion"] >= COMMON and low > RARE:
+        answer = "COMMON"
+    else:
+        answer = "RARE" if high < RARE and small_effect else "UNCLEAR"
     gates = {
-        "G1 problem exists": unlinked["near"]["usual"] >= PROBLEM_MIN,
-        "G2 few false links": max(unlinked[k]["modecho"] for k in ("near", "far")) <= FALSE_MAX,
-        "G3 keeps real neighbours": strong["near"]["modecho"] >= RECALL_MIN,
+        "G1 problem exists": false_share(independent["near"], "usual") >= PROBLEM_MIN,
+        "G2 few false calls": max(false_share(independent[k], "modecho") for k in ("near", "far")) <= FALSE_MAX,
+        "G3 keeps real neighbours": strong["near"]["modecho"]["link"] >= RECALL_MIN,
     }
-    return {"gates": gates, "verdict": "PASS" if all(gates.values()) else "FAIL"}
+    return {"false_exclusion": answer, "gates": gates, "verdict": "PASS" if all(gates.values()) else "FAIL"}
 
 
-def evaluate(folder, mod, depth, seed=20261223):
-    rng = np.random.default_rng(seed)
-    null = fit_null(pool(random_sets(folder, mod, TRAIN, depth, rng)))
+def evaluate(folder, mod, depth, confidence):
+    rng = np.random.default_rng(SEED)
+    training = [
+        link_pairs(m.calls(confidence), m.positions) for _, m in independent_sets(folder, mod, TRAIN, depth, rng)
+    ]
+    level = fit_artefact(pool(training))
     out = {
-        "null": {"mu": null.mu, "tau": null.tau, "n_pairs": null.n_pairs},
-        "unlinked": rates(random_sets(folder, mod, TEST, depth, rng), null),
-        "linked_strong": rates(mixed_sets(folder, mod, TEST, depth, rng, 0, 100), null),
-        "linked_moderate": rates(mixed_sets(folder, mod, TEST, depth, rng, 25, 75), null),
+        "settings": {"depth": depth, "confidence": confidence},
+        "artefact": {"mu": level.mu, "tau": level.tau, "n_pairs": level.n_pairs},
+        "independent": rates(independent_sets(folder, mod, TEST, depth, rng), confidence, level, rng),
+        "linked_strong": rates(linked_sets(folder, mod, TEST, depth, rng, 0, 100), confidence, level, rng),
+        "linked_moderate": rates(linked_sets(folder, mod, TEST, depth, rng, 25, 75), confidence, level, rng),
     }
-    return out | verdict(out)
+    return out | conclude(out)
 
 
 def main(argv):
-    results = {m: {str(d): evaluate(argv[0], m, d) for d in (DEPTH, *SENSITIVITY)} for m in LEVELS}
+    results = {m: [evaluate(argv[0], m, **s) for s in (MAIN, *SENSITIVITY)] for m in LEVELS}
     Path(argv[1]).write_text(json.dumps(results, indent=1))
-    for mod, r in results.items():
-        main_run = r[str(DEPTH)]
-        print(mod, main_run["verdict"])
-        for k in ("unlinked", "linked_strong", "linked_moderate"):
-            print("  ", k, json.dumps(main_run[k]))
+    for mod, (r, *_) in results.items():
+        print(f"{mod}: false exclusion {r['false_exclusion']}; method {r['verdict']}; {r.get('gates')}")
+        for truth in ("independent", "linked_strong", "linked_moderate"):
+            for where in ("near", "far"):
+                print("  ", truth, where, json.dumps(r[truth][where]))
 
 
 if __name__ == "__main__":

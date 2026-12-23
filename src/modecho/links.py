@@ -1,17 +1,23 @@
-"""Measure how strongly two sites are linked on the same molecules."""
+"""Measure how strongly two sites are associated on the same molecules, in either direction."""
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, fields
 
 import numpy as np
+
+LINK, NONE, EXCLUSION = 1, 0, -1
 
 
 @dataclass
 class Pairs:
-    """One entry per site pair. log_or is the log odds ratio; se its standard error."""
+    """One entry per site pair. log_or > 0: found together more than chance. log_or < 0: found together less."""
 
     pos_a: np.ndarray
     pos_b: np.ndarray
     n: np.ndarray
+    both: np.ndarray
+    only_a: np.ndarray
+    only_b: np.ndarray
     log_or: np.ndarray
     se: np.ndarray
 
@@ -22,32 +28,60 @@ class Pairs:
     def __len__(self) -> int:
         return len(self.n)
 
-    def subset(self, mask) -> "Pairs":
-        return Pairs(self.pos_a[mask], self.pos_b[mask], self.n[mask], self.log_or[mask], self.se[mask])
+
+def pool(sets) -> Pairs:
+    sets = list(sets)
+    return Pairs(*(np.concatenate([getattr(s, f.name) for s in sets]) for f in fields(Pairs)))
 
 
-def link_pairs(matrix, positions, max_distance=50, min_reads=100, min_rate=0.10) -> Pairs:
-    """All site pairs up to max_distance apart, each covered by >= min_reads molecules with a call at both sites.
+def pair_tables(calls, i, j):
+    """(both, only a, only b, neither) for site columns i and j, counting molecules with a call at both."""
+    mod, seen = (calls == 1).astype(np.float64), (calls >= 0).astype(np.float64)
+    n = (seen.T @ seen)[i, j]
+    both = (mod.T @ mod)[i, j]
+    mod_seen = mod.T @ seen
+    a, b = mod_seen[i, j], mod_seen[j, i]
+    return both, a - both, b - both, n - a - b + both
 
-    Both sites must be called in between min_rate and 1 - min_rate of those molecules: a site that never varies
-    carries no information about linkage.
+
+def link_pairs(calls, positions, max_distance=50, min_reads=100, min_rate=0.10) -> Pairs:
+    """All pairs up to max_distance apart with >= min_reads molecules called at both sites.
+
+    Both sites must be modified in min_rate to 1 - min_rate of those molecules: a site that never varies carries no
+    information about association.
     """
-    mod = (matrix == 1).astype(np.float64)
-    seen = (matrix >= 0).astype(np.float64)
-    both = seen.T @ seen
-    n11 = mod.T @ mod
-    n1x = mod.T @ seen
     i, j = np.triu_indices(len(positions), k=1)
     near = positions[j] - positions[i] <= max_distance
     i, j = i[near], j[near]
-    n, a = both[i, j], n11[i, j]
-    row, col = n1x[i, j], n1x[j, i]
+    both, only_a, only_b, neither = pair_tables(calls, i, j)
+    n = both + only_a + only_b + neither
     with np.errstate(divide="ignore", invalid="ignore"):
-        rate_a, rate_b = row / n, col / n
+        rate_a, rate_b = (both + only_a) / n, (both + only_b) / n
         ok = (n >= min_reads) & (np.minimum(rate_a, rate_b) >= min_rate) & (np.maximum(rate_a, rate_b) <= 1 - min_rate)
-    i, j, n, a, row, col = (x[ok] for x in (i, j, n, a, row, col))
+    i, j, n, both, only_a, only_b, neither = (x[ok] for x in (i, j, n, both, only_a, only_b, neither))
     # +0.5 in each cell (Haldane-Anscombe) keeps the odds ratio finite when a cell is empty
-    c11, c10, c01, c00 = a + 0.5, row - a + 0.5, col - a + 0.5, n - row - col + a + 0.5
-    log_or = np.log(c11 * c00 / (c10 * c01))
-    se = np.sqrt(1 / c11 + 1 / c10 + 1 / c01 + 1 / c00)
-    return Pairs(positions[i], positions[j], n, log_or, se)
+    cells = [c + 0.5 for c in (both, only_a, only_b, neither)]
+    log_or = np.log(cells[0] * cells[3] / (cells[1] * cells[2]))
+    se = np.sqrt(sum(1 / c for c in cells))
+    return Pairs(positions[i], positions[j], n, both, only_a, only_b, log_or, se)
+
+
+def two_sided_p(z):
+    return np.array([math.erfc(abs(x) / math.sqrt(2)) for x in np.asarray(z, dtype=float)])
+
+
+def bh_adjust(p):
+    p = np.asarray(p, dtype=float)
+    if not len(p):
+        return p
+    order = np.argsort(p)
+    ranked = p[order] * len(p) / np.arange(1, len(p) + 1)
+    out = np.empty(len(p))
+    out[order] = np.minimum.accumulate(ranked[::-1])[::-1].clip(max=1)
+    return out
+
+
+def usual_test(pairs: Pairs, alpha=0.05):
+    """LINK, EXCLUSION or NONE from asking only: does the association differ from zero?"""
+    significant = bh_adjust(two_sided_p(pairs.log_or / pairs.se)) < alpha
+    return np.where(significant, np.sign(pairs.log_or), NONE).astype(int)

@@ -7,6 +7,7 @@ import pytest
 from experiment import analyze
 from experiment.extract import stream_bams
 from experiment.samples import LEVELS, TEST, TRAIN, UNMODIFIED, wanted_barcodes
+from tests.simulate import molecules
 
 
 def archive(names):
@@ -36,22 +37,29 @@ def test_missing_barcode_is_an_error(tmp_path):
         list(stream_bams(archive(["p/bam/pod5---bc_1_s.bam", "p/pod5/x.pod5"]), tmp_path, {1, 2}))
 
 
-def write_fake(folder, echo):
+@pytest.mark.parametrize(
+    ("artefact", "false_exclusion", "verdict"),
+    [({"hide": 0.5}, "COMMON", "PASS"), ({"echo": 0.4}, "RARE", "PASS"), ({}, "RARE", "FAIL")],
+    ids=["hide", "echo", "none"],
+)
+def test_conclusions_follow_the_simulated_truth(tmp_path, artefact, false_exclusion, verdict):
     rng = np.random.default_rng(7)
-    pos = np.arange(60) * 2
-    levels = {bc: lv / 100 for lv, reps in LEVELS["m6A"].items() for bc in reps} | dict.fromkeys(UNMODIFIED, 0.0)
-    for bc, rate in levels.items():
+    rate = {bc: level / 100 for level, reps in LEVELS["m6A"].items() for bc in reps} | dict.fromkeys(UNMODIFIED, 0.0)
+    for bc, r in rate.items():
         for contig in TRAIN + TEST:
-            truth = rng.random((700, 60)) < rate
-            calls = (truth & (rng.random(truth.shape) < 0.9)) | (rng.random(truth.shape) < 0.02)
-            calls[:, 1:] |= truth[:, :-1] & (rng.random((700, 59)) < echo)
-            np.savez_compressed(folder / f"m6A.bc{bc}.{contig}.npz", calls=calls.astype(np.int8), positions=pos)
+            m = molecules(rng, n=2000, sites=50, rate=r, spacing=1, **artefact)
+            path = tmp_path / f"m6A.bc{bc}.{contig}.npz"
+            np.savez(path, prob=m.prob, positions=m.positions, identity=m.identity)
+    r = analyze.evaluate(tmp_path, "m6A", **analyze.MAIN)
+    assert (r["false_exclusion"], r["verdict"]) == (false_exclusion, verdict), r["gates"]
+    assert r["linked_strong"]["near"]["adjusted_10nt"]["link"] == 0
 
 
-@pytest.mark.parametrize(("echo", "expected"), [(0.3, "PASS"), (0.0, "FAIL")])
-def test_verdict_passes_with_echo_and_fails_without(tmp_path, echo, expected):
-    write_fake(tmp_path, echo)
-    r = analyze.evaluate(tmp_path, "m6A", 500)
-    assert r["verdict"] == expected
-    assert r["gates"]["G1 problem exists"] == (echo > 0)
-    assert r["linked_strong"]["near"]["cutoff5"] == 0
+def test_a_real_artefact_with_too_few_molecules_is_unclear_not_rare():
+    group = {"pairs": 500, "usual": {"link": 0.0, "exclusion": 0.01, "exclusion_ci95": [0.0, 0.02]}}
+    group["modecho"] = {"link": 0.0, "exclusion": 0.0}
+    truth = {"near": group, "far": group}
+    r = {"independent": truth, "linked_strong": truth, "artefact": {"mu": [-0.6] + [0.0] * 7}}
+    assert analyze.conclude(r)["false_exclusion"] == "UNCLEAR"
+    r["artefact"]["mu"][0] = 0.0
+    assert analyze.conclude(r)["false_exclusion"] == "RARE"
