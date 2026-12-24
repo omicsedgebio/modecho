@@ -22,9 +22,17 @@ def archive(names):
     return buf
 
 
-def test_barcodes_are_the_33_samples_and_skip_the_excluded_duplicates():
-    assert len(wanted_barcodes()) == 33
-    assert not wanted_barcodes() & {16, 17, 18}
+def test_barcodes_are_the_unmodified_and_pseudouridine_samples():
+    assert wanted_barcodes() == {1, 2, 3} | set(range(34, 49))
+
+
+def test_an_incomplete_set_of_files_is_refused(tmp_path):
+    for bc in wanted_barcodes() - {40}:
+        for contig in TRAIN + TEST:
+            (tmp_path / f"pseU.bc{bc}.{contig}.npz").touch()
+    with pytest.raises(SystemExit, match=r"4 files missing.*bc40"):
+        analyze.main([tmp_path, tmp_path / "out.json"])
+    assert not (tmp_path / "out.json").exists()
 
 
 def test_stream_keeps_wanted_bams_only(tmp_path):
@@ -45,13 +53,13 @@ def test_missing_barcode_is_an_error(tmp_path):
 )
 def test_conclusions_follow_the_simulated_truth(tmp_path, artefact, false_exclusion, verdict):
     rng = np.random.default_rng(7)
-    rate = {bc: level / 100 for level, reps in LEVELS["m6A"].items() for bc in reps} | dict.fromkeys(UNMODIFIED, 0.0)
+    rate = {bc: level / 100 for level, reps in LEVELS["pseU"].items() for bc in reps} | dict.fromkeys(UNMODIFIED, 0.0)
     for bc, r in rate.items():
         for contig in TRAIN + TEST:
             m = molecules(rng, n=2000, sites=50, rate=r, spacing=1, **artefact)
-            path = tmp_path / f"m6A.bc{bc}.{contig}.npz"
+            path = tmp_path / f"pseU.bc{bc}.{contig}.npz"
             np.savez(path, prob=m.prob, positions=m.positions, identity=m.identity)
-    r = analyze.evaluate(tmp_path, "m6A", **analyze.MAIN)
+    r = analyze.evaluate(tmp_path, "pseU", **analyze.MAIN)
     assert (r["false_exclusion"], r["verdict"]) == (false_exclusion, verdict), r["gates"]
     assert r["linked_strong"]["near"]["adjusted_10nt"]["link"] == 0
 

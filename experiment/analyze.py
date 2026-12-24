@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from experiment.baselines import PORE_WINDOW, adjusted_test, outside_pore_window, share_rule
-from experiment.samples import LEVELS, TEST, TRAIN, UNMODIFIED
+from experiment.samples import LEVELS, TEST, TRAIN, UNMODIFIED, wanted_barcodes
 from modecho.links import EXCLUSION, LINK, link_pairs, pool, usual_test
 from modecho.null import BIN_EDGES, distance_bin, fit_artefact, label_direction, label_pairs
 from modecho.reads import Molecules, stack
@@ -29,6 +29,12 @@ BLOCK, RESAMPLES = 100, 2000
 def load(folder, mod, barcode, contig) -> Molecules:
     with np.load(Path(folder) / f"{mod}.bc{barcode}.{contig}.npz") as f:
         return Molecules(f["prob"], f["positions"], f["identity"])
+
+
+def missing_files(folder):
+    """Files the protocol needs that are absent: a partial set must not give an answer."""
+    names = [f"{mod}.bc{b}.{c}.npz" for mod in LEVELS for b in sorted(wanted_barcodes()) for c in TRAIN + TEST]
+    return [name for name in names if not (Path(folder) / name).is_file()]
 
 
 def sample(rng, molecules, n):
@@ -154,6 +160,8 @@ def evaluate(folder, mod, depth, confidence):
 
 
 def main(argv):
+    if missing := missing_files(argv[0]):
+        raise SystemExit(f"{len(missing)} files missing, no analysis: {missing}")
     results = {m: [evaluate(argv[0], m, **s) for s in (MAIN, *SENSITIVITY)] for m in LEVELS}
     Path(argv[1]).write_text(json.dumps(results, indent=1))
     for mod, (r, *_) in results.items():

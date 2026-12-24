@@ -45,6 +45,7 @@ pytest
 
 ## Good to know
 
+- The first real test covers one mark, pseudouridine (Ψ).
 - ModEcho does not find marks. It checks marks that other software has already found.
 - We found no public RNA with marks known to avoid each other, so that answer has only been checked in simulation.
 

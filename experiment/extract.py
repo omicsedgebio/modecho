@@ -126,10 +126,11 @@ def main(argv):
     try:
         with ProcessPoolExecutor() as pool:
             jobs, start = [], time.time()
-            for b, p in stream_bams(source, out_dir, wanted_barcodes()):
+            wanted = wanted_barcodes()
+            for b, p in stream_bams(source, out_dir, wanted):
                 jobs.append(pool.submit(work, (b, p, ref, out_dir)))
                 minutes = (time.time() - start) / 60
-                print(f"{len(jobs)}/33 bc{b} at {source.offset / 1e9:.2f} GB, {minutes:.0f} min", flush=True)
+                print(f"{len(jobs)}/{len(wanted)} bc{b} at {source.offset / 1e9:.2f} GB, {minutes:.0f} min", flush=True)
             report = [j.result() for j in jobs]
     finally:
         source.close()
