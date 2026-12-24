@@ -47,6 +47,8 @@ ModEcho still misses most weaker links at this distance. [Full result](docs/RESU
 
 Closer than 4 bases, the usual test was wrong about half the time, and ModEcho almost always said "cannot tell". [Full result](docs/RESULTS_2_natural_rna.md) · [Test plan, fixed beforehand](docs/PROTOCOL_2_natural_rna.md)
 
+**Next test:** the same question for m6A, the most common mark inside human messenger RNA. [Test plan, fixed beforehand](docs/PROTOCOL_3_m6a.md)
+
 **Please don't use ModEcho for conclusions yet:** it has passed two tests, on one mark, and has not been tried on messenger RNA.
 
 ## Try it

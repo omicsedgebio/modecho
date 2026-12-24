@@ -23,6 +23,10 @@ Started: 2026-12-23
 - 2026-12-24: natural run 51495549374 passed. False alarms 1.5% on human rRNA (usual test 6.6%), answers for 96.5% of pairs. See docs/RESULTS_2_natural_rna.md.
 - 2026-12-24: counted testable pairs in human messenger RNA (HEK293, ENA PRJEB111137, chromosome 19, two replicates; no links computed). Pairs 4 to 50 nt apart: m6A with m6A 175 and 193, m6A with pseudouridine 55 and 65, pseudouridine with pseudouridine 15 and 21. m6A is therefore the next mark to add.
 - 2026-12-24: m6A trial prepared (`notebooks/m6a_trial_colab.ipynb`). The archive holds m6A at known levels only as raw signal, in 22 GB files. `experiment/raw_slice.py` takes the first reads of one of them without downloading the rest.
+- 2026-12-24: m6A trial run on a free Colab GPU (1,827 reads, calibration RNAs only, no pairs). Calls rise with the real level: 1.3, 12.9, 27.2, 48.4 and 61.4% at 0, 25, 50, 75 and 100% with model v5.2.0.
+- 2026-12-24: test plan 3 (m6A) drafted, with its code. `experiment/raw_slice.py` can now fetch any part of a raw file, using the file's own index to place it exactly. `experiment/m6a_calls.py` does the job in 45 pieces that survive a stop. Rehearsed on 91 real reads: none lost, and all 91 landed on the RNA the authors recorded.
+- 2026-12-24: the BAM of barcode 26 read cleanly to its end this time (244,589 usable reads), so the failure in run 51476749463 was not a damaged public file.
+- 2026-12-24: test plan 3 locked, unchanged apart from the status line.
 
 ## Next step
-Run the m6A trial, then decide whether to measure the m6A false signal.
+Run `notebooks/m6a_full_colab.ipynb`.
