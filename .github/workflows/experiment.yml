@@ -3,14 +3,19 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: preflight checks the files only; full runs docs/PROTOCOL.md
+        description: preflight downloads and checks the files; full runs docs/PROTOCOL.md on the files a preflight saved
         type: choice
         options: [preflight, full]
         default: preflight
+      preflight_run:
+        description: for full, the run number of the preflight whose files to use
+        type: string
 permissions:
   contents: read
+  actions: read  # to fetch the files saved by an earlier run
 jobs:
-  run:
+  preflight:
+    if: inputs.mode == 'preflight'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -22,18 +27,37 @@ jobs:
         run: |
           curl -fsSL --retry 5 -o ref.fa https://raw.githubusercontent.com/novoalab/ONT_basecalling_models/f370070c03fe0eeae842ccbc5bebb243632be3a8/ref/synthetic/curlcake_constructs_EcoRV_BamHI_digestion.fasta
           echo "c4231e520c15c7728fa2b309ab5d45ae5ecd515b77de435cc6365355dded2ad5  ref.fa" | sha256sum -c
-      - name: Full run needs a locked protocol
-        if: inputs.mode == 'full'
-        run: |
-          grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL.md
-      - run: python -m experiment.extract ref.fa work ${{ inputs.mode == 'preflight' && '--preflight' || '' }}
-        timeout-minutes: 300  # shorter than the job limit, so the reports are still uploaded
-      - if: inputs.mode == 'full'
-        run: python -m experiment.analyze work results.json
+      - run: python -m experiment.extract ref.fa work
+        timeout-minutes: 330  # shorter than the job limit, so finished samples are still uploaded
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ inputs.mode }}
+          name: preflight
           path: |
             work/*.json
-            results.json
+            work/*.npz
+  full:
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Needs a locked protocol
+        run: |
+          grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL.md
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          name: preflight
+          path: work
+          run-id: ${{ inputs.preflight_run }}
+          github-token: ${{ github.token }}
+      - name: Needs a complete preflight
+        run: test -f work/preflight.json
+      - run: python -m experiment.analyze work results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full
+          path: results.json

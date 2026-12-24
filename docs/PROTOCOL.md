@@ -27,6 +27,8 @@ Diensthuber et al., *NAR* 2026 (doi:10.1093/nar/gkag349), ENA PRJEB91026, run ER
 
 **Split by sequence:** calibrate on constructs 2244 and 2459; test on 2595 and 2709.
 
+**One download:** the file check also saves each sample's calls, so the slow archive is read only once. It reports tags and read counts, not rates. The analysis refuses to start until this protocol is locked.
+
 **Seen before writing this:** file names, tags, modification codes and read lengths of part of barcode 46. No rates. In a different synthetic dataset, we had seen that marks cause false calls next door; the 10% marks below were chosen knowing that.
 
 ## Methods compared

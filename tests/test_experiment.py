@@ -66,10 +66,15 @@ def test_a_real_artefact_with_too_few_molecules_is_unclear_not_rare():
     assert analyze.conclude(r)["false_exclusion"] == "RARE"
 
 
-def test_each_report_is_saved_before_the_run_ends(tmp_path, monkeypatch):
+def test_a_report_survives_a_failure_in_the_matrices(tmp_path, monkeypatch):
+    def broken(*args):
+        raise ValueError("bad read")
+
     monkeypatch.setattr(extract, "preflight", lambda barcode, path: {"barcode": barcode, "reads": {}, "codes": {}})
+    monkeypatch.setattr(extract, "matrices", broken)
     bam = tmp_path / "bc1.bam"
     bam.write_bytes(b"data")
-    extract.work((1, bam, {}, tmp_path, True))
+    with pytest.raises(ValueError, match="bad read"):
+        extract.work((1, bam, {}, tmp_path))
     assert json.loads((tmp_path / "report.bc1.json").read_text())["bam_bytes"] == 4
     assert not bam.exists()

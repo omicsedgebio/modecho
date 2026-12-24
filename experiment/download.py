@@ -8,18 +8,21 @@ never be joined.
 
 import re
 import threading
+import time
 import urllib.request
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 
 
 class ResumingReader:
     """File-like object for tarfile's stream mode."""
 
-    def __init__(self, url, attempts=8, wait=5.0, timeout=60, connections=8, chunk=32 << 20):
-        self.url, self.attempts, self.wait, self.timeout = url, attempts, wait, timeout
+    def __init__(self, url, patience=3600, wait=5.0, timeout=60, connections=8, chunk=32 << 20):
+        # patience: seconds without a single new byte before a chunk gives up. The server has bad patches of many
+        # minutes, and giving up means starting the whole archive again.
+        self.url, self.patience, self.wait, self.timeout = url, patience, wait, timeout
         self.connections, self.chunk = connections, chunk
-        self.offset, self.reconnects = 0, 0  # offset: bytes handed to the caller so far
+        self.offset, self.problems = 0, Counter()  # offset: bytes handed to the caller so far
         self.size = self.version = None
         self._lock, self._stop = threading.Lock(), threading.Event()
         self._pool = ThreadPoolExecutor(connections)
@@ -43,25 +46,27 @@ class ResumingReader:
         return response
 
     def _fetch(self, start, end):
-        """All bytes from start to end, however many connections that takes. Fails after `attempts` with no progress."""
-        data, failures = bytearray(), 0
+        """All bytes from start to end, however many connections that takes."""
+        data, failures, last_progress = bytearray(), 0, time.monotonic()
         while len(data) < end - start:
-            before = len(data)
+            before, problem = len(data), "connection dropped"
             try:
                 with self._open(start + len(data), end) as response:
                     while not self._stop.is_set() and (block := response.read(1 << 18)):
                         data += block
-            except OSError:  # includes URLError, timeouts and connection resets
-                pass
+            except OSError as error:  # includes HTTP errors, timeouts and connection resets
+                problem = str(error)
             if self._stop.is_set():
                 raise OSError("download closed")
             if len(data) < end - start:
                 with self._lock:
-                    self.reconnects += 1
-                failures = 1 if len(data) > before else failures + 1
-                if failures >= self.attempts:
-                    raise OSError(f"gave up after {failures} failed attempts at byte {start + len(data)}")
-                self._stop.wait(self.wait * failures)
+                    self.problems[problem] += 1
+                if len(data) > before:
+                    failures, last_progress = 0, time.monotonic()
+                elif time.monotonic() - last_progress > self.patience:
+                    raise OSError(f"no progress for {self.patience} s at byte {start + len(data)}: {problem}")
+                failures += 1
+                self._stop.wait(min(self.wait * failures, 60))
         if len(data) != end - start:
             raise OSError(f"server sent more than was asked for at byte {start}")
         return bytes(data)

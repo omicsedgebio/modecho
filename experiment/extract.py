@@ -1,10 +1,11 @@
-"""Stream the archive, keep only the BAMs we need, and save each as probability matrices.
+"""Stream the archive once, report what each wanted BAM holds, and save its calls as probability matrices.
 
-    python -m experiment.extract REF.fa OUT_DIR [--preflight]
+    python -m experiment.extract REF.fa OUT_DIR
 
 The BAMs sit in front of ~470 GB of raw signal, so we stop reading as soon as every wanted BAM has been seen.
---preflight reports tags and read counts only. It computes no modification rates.
-Each barcode's report is saved as soon as it is done, so a run that is cut short still leaves what it finished.
+The reports hold tags and read counts only. Nothing here computes or prints a modification rate; that happens in
+experiment.analyze, which the workflow runs only once the protocol is locked. Each barcode is saved as soon as it is
+done, so a run that is cut short still leaves what it finished.
 """
 
 import hashlib
@@ -102,38 +103,38 @@ def matrices(barcode, path, ref, out_dir):
             path = Path(out_dir) / f"{mod}.bc{barcode}.{contig}.npz"
             np.savez_compressed(path, prob=m.prob, positions=m.positions, identity=m.identity)
             shapes[f"{mod}.{contig}"] = m.prob.shape
-    return {"barcode": barcode, "shapes": shapes}
+    return shapes
 
 
 def work(job):
-    barcode, path, ref, out_dir, check_only = job
+    barcode, path, ref, out_dir = job
+    report_path = Path(out_dir) / f"report.bc{barcode}.json"
     try:
-        size = Path(path).stat().st_size
-        report = preflight(barcode, path) if check_only else matrices(barcode, path, ref, out_dir)
-        report["bam_bytes"] = size
-        (Path(out_dir) / f"report.bc{barcode}.json").write_text(json.dumps(report))
+        report = preflight(barcode, path) | {"bam_bytes": Path(path).stat().st_size}
+        report_path.write_text(json.dumps(report))  # saved first, so it survives a problem in the matrices
+        report["shapes"] = matrices(barcode, path, ref, out_dir)
+        report_path.write_text(json.dumps(report))
         return report
     finally:
         Path(path).unlink()  # our own temporary copy; frees disk for the next BAM
 
 
 def main(argv):
-    ref, out_dir, check_only = read_fasta(argv[0]), Path(argv[1]), "--preflight" in argv
+    ref, out_dir = read_fasta(argv[0]), Path(argv[1])
     out_dir.mkdir(parents=True, exist_ok=True)
     source = ResumingReader(URL)
     try:
         with ProcessPoolExecutor() as pool:
             jobs, start = [], time.time()
             for b, p in stream_bams(source, out_dir, wanted_barcodes()):
-                jobs.append(pool.submit(work, (b, p, ref, out_dir, check_only)))
+                jobs.append(pool.submit(work, (b, p, ref, out_dir)))
                 minutes = (time.time() - start) / 60
                 print(f"{len(jobs)}/33 bc{b} at {source.offset / 1e9:.2f} GB, {minutes:.0f} min", flush=True)
             report = [j.result() for j in jobs]
     finally:
         source.close()
-        print(f"read {source.offset / 1e9:.1f} GB, {source.reconnects} reconnects")
-    name = "preflight.json" if check_only else "extract.json"
-    (out_dir / name).write_text(json.dumps(sorted(report, key=lambda r: r["barcode"]), indent=1))
+        print(f"read {source.offset / 1e9:.1f} GB, problems: {dict(source.problems)}")
+    (out_dir / "preflight.json").write_text(json.dumps(sorted(report, key=lambda r: r["barcode"]), indent=1))
 
 
 if __name__ == "__main__":
