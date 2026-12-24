@@ -18,6 +18,8 @@ Started: 2026-12-23
 - 2026-12-24: protocol locked (draft 3, unchanged apart from the status line).
 - 2026-12-24: full run 51491979977. False exclusion: unclear (5.6%). G1, G2 and G3 pass. Repeating it on another computer gave identical numbers. See docs/RESULTS.md.
 - 2026-12-24: command-line tool. On the real BAM of barcode 43, all 28,761 pairs had the same counts as the files used in the planned test.
+- 2026-12-24: looked at the human files of the same study: they are ribosomal RNA. Counting testable sites in replicate 1 (no links computed) showed that limiting reads per transcript starves long RNAs whose reads are short pieces. The limit now applies to depth at each position. Test plan 2 drafted.
+- 2026-12-24: test plan 2 locked, with its scoring code (`experiment/natural.py`) tested on simulated and synthetic data only.
 
 ## Next step
-Try the tool on natural RNA with calls from the same model.
+Run test plan 2, then report the result whatever it shows.

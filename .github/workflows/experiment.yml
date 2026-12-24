@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: preflight downloads and checks the files; full runs docs/PROTOCOL.md on the files a preflight saved
+        description: preflight downloads and checks the files; full runs docs/PROTOCOL.md on the files a preflight saved; natural runs docs/PROTOCOL_2_natural_rna.md
         type: choice
-        options: [preflight, full]
+        options: [preflight, full, natural]
         default: preflight
       preflight_run:
         description: for full, the run number of the preflight whose files to use
@@ -58,4 +58,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: full
+          path: results.json
+  natural:
+    if: inputs.mode == 'natural'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Needs a locked protocol
+        run: |
+          grep -q '^Status: \*\*locked\*\*' docs/PROTOCOL_2_natural_rna.md
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e .
+      - name: Reference sequences and known marks (pinned)
+        run: |
+          base=https://raw.githubusercontent.com/novoalab/ONT_basecalling_models/f370070c03fe0eeae842ccbc5bebb243632be3a8/ref
+          curl -fsSL --retry 5 -o ref.fa $base/rRNA/human_all_rRNA.fa
+          curl -fsSL --retry 5 -o known.bed $base/annotations/Human_rRNA_Consensus-Filt-3.bed
+          echo "df2a967f1ac5e8d7fcce31066555a9c01164c3e18c4dd8cbb5aa20d0daacb94f  ref.fa" | sha256sum -c
+          echo "de6494666f6534b60af1b8acb95083d5b6f3d5baeeb450d46608d9fed05c213e  known.bed" | sha256sum -c
+      - run: python -m experiment.natural fetch bams
+      - run: python -m experiment.natural score bams ref.fa known.bed results.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: natural
           path: results.json

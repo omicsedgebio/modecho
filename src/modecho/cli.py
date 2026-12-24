@@ -3,7 +3,6 @@
 import argparse
 import csv
 import hashlib
-import heapq
 import re
 import sys
 from collections import Counter
@@ -50,10 +49,23 @@ def usable(read):
     return not (read.is_unmapped or read.is_reverse or read.is_secondary or read.is_supplementary)
 
 
+def name_hash(read):
+    return hashlib.sha1(read.query_name.encode()).digest()
+
+
 def choose_reads(bam, transcript, limit):
-    """Up to `limit` molecules: the smallest name hashes, a random-looking choice that is the same on every run."""
-    reads = (r for r in bam.fetch(transcript) if usable(r))
-    return heapq.nsmallest(limit, reads, key=lambda r: hashlib.sha1(r.query_name.encode()).digest())
+    """About `limit` molecules at every position, in a random-looking order that is the same on every run.
+
+    Reads are often pieces of a transcript. Counting reads per transcript would leave long ones nearly empty, so a read
+    is skipped only if the stretch it covers is already deep enough.
+    """
+    spans = sorted((name_hash(r), r.reference_start, r.reference_end) for r in bam.fetch(transcript) if usable(r))
+    depth, chosen = np.zeros(bam.get_reference_length(transcript), dtype=int), set()
+    for name, start, end in spans:
+        if np.median(depth[start:end]) < limit:
+            depth[start:end] += 1
+            chosen.add(name)
+    return [r for r in bam.fetch(transcript) if usable(r) and name_hash(r) in chosen]
 
 
 def pairs_in_blocks(calls, positions, min_reads, block=500):
@@ -97,7 +109,7 @@ def parser():
     p.add_argument("-o", "--output", help="where to write the table (default: the screen)")
     p.add_argument("-t", "--transcript", action="append", help="only this transcript; can be repeated")
     p.add_argument("--min-reads", type=int, default=100, help="molecules with calls at both sites (default: 100)")
-    p.add_argument("--max-reads", type=int, default=2000, help="molecules used per transcript (default: 2000)")
+    p.add_argument("--depth", type=int, default=2000, help="molecules used at each position, about (default: 2000)")
     p.add_argument("--allow-untested-model", action="store_true", help="run on calls from another model")
     return p
 
@@ -119,7 +131,7 @@ def analyse(bam, fasta, args):
             if len(record.sequence) != lengths[record.name]:
                 raise ValueError(f"{record.name} has a different length in the FASTA and the BAM")
             wanted_set.discard(record.name)
-            m = load_molecules(choose_reads(bam, record.name, args.max_reads), record.sequence, BASE, CODE)
+            m = load_molecules(choose_reads(bam, record.name, args.depth), record.sequence, BASE, CODE)
             molecules += len(m.prob)
             if len(m.prob):
                 parts.append(pairs_in_blocks(m.calls(), m.positions, args.min_reads))

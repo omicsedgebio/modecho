@@ -91,12 +91,26 @@ def test_working_in_blocks_changes_nothing(sites):
 
 
 def test_reads_are_limited_to_the_same_random_looking_choice(tmp_path):
-    sets = {"t": molecules(RNG(4), n=400, sites=10)}
-    bam, _ = write_bam(tmp_path / "x.bam", sets)
+    bam, _ = write_bam(tmp_path / "x.bam", {"t": molecules(RNG(4), n=400, sites=10)})
     with pysam.AlignmentFile(bam) as f:
         first, again = ([r.query_name for r in cli.choose_reads(f, "t", 150)] for _ in range(2))
     assert first == again and len(set(first)) == 150
     assert first != [f"t.{k}" for k in range(150)]
+
+
+def test_short_pieces_still_fill_the_whole_transcript(tmp_path):
+    header = {"HD": {"VN": "1.6", "SO": "coordinate"}, "SQ": [{"SN": "t", "LN": 1000}]}
+    path = str(tmp_path / "pieces.bam")
+    with pysam.AlignmentFile(path, "wb", header=header) as out:
+        for k in range(4000):
+            r = pysam.AlignedSegment(out.header)
+            r.query_name, r.query_sequence, r.flag = f"r{k}", "A" * 100, 0
+            r.reference_id, r.reference_start, r.cigartuples = 0, k // 400 * 100, [(0, 100)]
+            out.write(r)
+    pysam.index(path)
+    with pysam.AlignmentFile(path) as f:
+        starts = [r.reference_start for r in cli.choose_reads(f, "t", 50)]
+    assert [starts.count(s) for s in range(0, 1000, 100)] == [50] * 10
 
 
 def test_another_model_is_refused_unless_allowed(tmp_path, capsys):
