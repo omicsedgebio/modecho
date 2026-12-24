@@ -16,14 +16,14 @@ RNG = np.random.default_rng
 TESTED = "rna004_130bps_sup@v5.1.0_pseU@v1"
 
 
-def write_bam(path, sets, model=TESTED, code="17802", length=None):
-    """One transcript per entry in sets, made of A with a T at every site."""
+def write_bam(path, sets, model=TESTED, base="T", code="17802", length=None):
+    """One transcript per entry in sets: `base` at every site and another letter elsewhere."""
     names = list(sets)
     seqs = {}
     for name, m in sets.items():
-        seq = ["A"] * (m.positions[-1] + 5)
+        seq = ["C" if base == "A" else "A"] * (m.positions[-1] + 5)
         for p in m.positions:
-            seq[p] = "T"
+            seq[p] = base
         seqs[name] = "".join(seq)
     header = {
         "HD": {"VN": "1.6", "SO": "coordinate"},
@@ -38,7 +38,7 @@ def write_bam(path, sets, model=TESTED, code="17802", length=None):
                 r.query_name, r.query_sequence, r.flag = f"{name}.{k}", seqs[name], 0
                 r.reference_id, r.reference_start, r.mapping_quality = t, 0, 60
                 r.cigartuples = [(0, len(seqs[name]))]
-                r.set_tag("MM", f"T+{code}." + ",0" * len(prob) + ";")
+                r.set_tag("MM", f"{base}+{code}." + ",0" * len(prob) + ";")
                 r.set_tag("ML", array("B", prob.tolist()))
                 r.set_tag("NM", 0)
                 out.write(r)
