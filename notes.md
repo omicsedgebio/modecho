@@ -20,6 +20,7 @@ Started: 2026-12-23
 - 2026-12-24: command-line tool. On the real BAM of barcode 43, all 28,761 pairs had the same counts as the files used in the planned test.
 - 2026-12-24: looked at the human files of the same study: they are ribosomal RNA. Counting testable sites in replicate 1 (no links computed) showed that limiting reads per transcript starves long RNAs whose reads are short pieces. The limit now applies to depth at each position. Test plan 2 drafted.
 - 2026-12-24: test plan 2 locked, with its scoring code (`experiment/natural.py`) tested on simulated and synthetic data only.
+- 2026-12-24: natural run 51495549374 passed. False alarms 1.5% on human rRNA (usual test 6.6%), answers for 96.5% of pairs. See docs/RESULTS_2_natural_rna.md.
 
 ## Next step
-Run test plan 2, then report the result whatever it shows.
+Find out whether messenger RNA has enough pairs to test, for pseudouridine and for m6A.
