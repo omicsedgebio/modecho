@@ -6,6 +6,7 @@ Started: 2026-12-23
 - `src/modecho/reads.py`: modBAM to a molecules x sites matrix of probabilities, so the confidence cut-off can change without re-reading files. Unknown is kept apart from unmodified, because treating "not looked at" as "unmodified" would invent links.
 - `src/modecho/links.py`: association for every pair of sites, in both directions.
 - `src/modecho/null.py`: technical association by distance, and the five labels.
+- `src/modecho/cli.py`: the `modecho` command. It judges the whole file at once, so the 5% limit on false discoveries covers the table. It refuses calls from a model whose false signal was not measured.
 - `experiment/baselines.py`: published rules rebuilt from their Methods, to compare against.
 - `experiment/`: the protocol's data and scoring. It is not part of the installed package, so the tool never depends on one dataset.
 
@@ -16,6 +17,7 @@ Started: 2026-12-23
 - 2026-12-24: fourth preflight (51476749463) saved 32 of 33 samples, then ended with an error: the BAM of barcode 26 (m6A) could not be read to the end. Cause not established. All samples, m6A ones included, hold only pseudouridine calls. Protocol draft 3 therefore covers pseudouridine only; its 18 samples are complete. The analysis now refuses an incomplete set of files. No rates were computed.
 - 2026-12-24: protocol locked (draft 3, unchanged apart from the status line).
 - 2026-12-24: full run 51491979977. False exclusion: unclear (5.6%). G1, G2 and G3 pass. Repeating it on another computer gave identical numbers. See docs/RESULTS.md.
+- 2026-12-24: command-line tool. On the real BAM of barcode 43, all 28,761 pairs had the same counts as the files used in the planned test.
 
 ## Next step
-Build the command-line tool for pseudouridine.
+Try the tool on natural RNA with calls from the same model.
