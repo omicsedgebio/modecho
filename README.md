@@ -28,9 +28,18 @@ Nanopore sequencers can read these marks on single molecules, but marks that sit
 
 ## Where the project is now
 
-<p align="center"><img src="docs/img/progress.svg" width="880" alt="Step 1, build the method: done, works on simulated data. Step 2, lock the test plan before seeing any result: done. Step 3, test on real sequencing data: we are here. Step 4, publish the result whatever it shows: not done."/></p>
+<p align="center"><img src="docs/img/progress.svg" width="880" alt="Step 1, build the method: done, works on simulated data. Step 2, lock the test plan before seeing any result: done. Step 3, test on real sequencing data: done. Step 4, publish the result whatever it shows: we are here."/></p>
 
-**Please don't use ModEcho for conclusions yet:** it has not been tested on real sequencing data. The [test plan](docs/PROTOCOL.md) says what will count as success.
+**First real test, on RNA with known answers:**
+
+| Marks up to 10 bases apart | Usual test | ModEcho |
+|---|---|---|
+| Wrongly says "linked" or "avoiding" | 19.5% of pairs | 1.1% of pairs |
+| Finds strong, real links | 97.5% | 90.6% |
+
+ModEcho still misses most weaker links at this distance. [Full result](docs/RESULTS.md) · [Test plan, fixed beforehand](docs/PROTOCOL.md)
+
+**Please don't use ModEcho for conclusions yet:** it has passed one test, on one mark in synthetic RNA.
 
 ## Try it
 
@@ -45,7 +54,7 @@ pytest
 
 ## Good to know
 
-- The first real test covers one mark, pseudouridine (Ψ).
+- Tested so far on one mark only: pseudouridine (Ψ).
 - ModEcho does not find marks. It checks marks that other software has already found.
 - We found no public RNA with marks known to avoid each other, so that answer has only been checked in simulation.
 

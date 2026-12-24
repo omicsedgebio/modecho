@@ -15,6 +15,7 @@ Started: 2026-12-23
 - 2026-12-24: second preflight (51422663082) hit its 240 min limit with nothing saved. Third (51469295208) finished 2 of 33 samples, then stopped after 8 failed attempts in a row on the archive server. Now: 8 connections, up to an hour of waiting without progress, each sample saved as it finishes, and the calls kept so the full run does not download again. No rates were computed.
 - 2026-12-24: fourth preflight (51476749463) saved 32 of 33 samples, then ended with an error: the BAM of barcode 26 (m6A) could not be read to the end. Cause not established. All samples, m6A ones included, hold only pseudouridine calls. Protocol draft 3 therefore covers pseudouridine only; its 18 samples are complete. The analysis now refuses an incomplete set of files. No rates were computed.
 - 2026-12-24: protocol locked (draft 3, unchanged apart from the status line).
+- 2026-12-24: full run 51491979977. False exclusion: unclear (5.6%). G1, G2 and G3 pass. Repeating it on another computer gave identical numbers. See docs/RESULTS.md.
 
 ## Next step
-Full run on the files saved by run 51476749463, then report the result whatever it shows.
+Build the command-line tool for pseudouridine.
