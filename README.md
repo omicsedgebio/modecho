@@ -28,7 +28,7 @@ Nanopore sequencers can read these marks on single molecules, but marks that sit
 
 ## Where the project is now
 
-<p align="center"><img src="docs/img/progress.svg" width="880" alt="Step 1, build the method: done, works on simulated data. Step 2, lock the test plan before seeing any result: we are here. Step 3, test on real sequencing data: not done. Step 4, publish the result whatever it shows: not done."/></p>
+<p align="center"><img src="docs/img/progress.svg" width="880" alt="Step 1, build the method: done, works on simulated data. Step 2, lock the test plan before seeing any result: done. Step 3, test on real sequencing data: we are here. Step 4, publish the result whatever it shows: not done."/></p>
 
 **Please don't use ModEcho for conclusions yet:** it has not been tested on real sequencing data. The [test plan](docs/PROTOCOL.md) says what will count as success.
 

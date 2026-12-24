@@ -1,6 +1,6 @@
 # Protocol: are "mutually exclusive" RNA modifications real, or a sequencing artefact?
 
-Status: **draft 3** (2026-12-23). It is locked by a commit after the file check (preflight) and before any modification rate or association is computed from these data.
+Status: **locked** (2026-12-23, draft 3). Locked after the file check (preflight) and before any modification rate or association was computed from these data. Any later change is listed as a deviation, with its reason.
 
 ## Question
 
