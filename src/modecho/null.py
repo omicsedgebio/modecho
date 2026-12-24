@@ -9,6 +9,7 @@ much it varies between sequence contexts (tau).
 import json
 import math
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -28,6 +29,13 @@ class ArtefactLevel:
     def save(self, path):
         with open(path, "w") as fh:
             json.dump({"bin_edges": BIN_EDGES, **asdict(self)}, fh, indent=1)
+
+    @classmethod
+    def load(cls, path) -> "ArtefactLevel":
+        saved = json.loads(Path(path).read_text())
+        if tuple(saved["bin_edges"]) != BIN_EDGES:
+            raise ValueError(f"{path} was made with other distance groups")
+        return cls(saved["mu"], saved["tau"], saved["n_pairs"])
 
 
 def distance_bin(distance):

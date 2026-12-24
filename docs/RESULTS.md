@@ -26,6 +26,7 @@ Run [51491979977](https://github.com/omicsedgebio/modecho/actions/runs/514919799
 
 ## What limits this result
 
+- **Marks 1–3 nt apart mostly get "cannot tell".** This was counted after the planned analysis. ModEcho gave no verdict for more than 99% of independent pairs 1–2 nt apart and 61% at 3 nt, but under 1% from 4 nt on. The few false calls at 1–3 nt come from holding back, not from telling the difference.
 - **ModEcho misses most moderate links at close range.** It found 23.8% of them within 10 nt, and 2.8% between neighbouring bases. Very close to a mark it is cautious rather than sharp.
 - **The false signal varies a lot from pair to pair** within 3 nt, in both directions. Its average is therefore close to "no effect" at 3 nt even though false calls are common there. The plan's "rare" rule looks at that average, so it can understate the problem.
 - **Fewer molecules change the picture.** With 500 molecules per RNA instead of 2,000, the usual test gave a false answer for 4.6% of close pairs, so G1 would not pass and false exclusion would read "rare". With 200 there were too few pairs to judge. Counting less certain calls (0.5 instead of 0.7) moved false exclusion from "unclear" to "rare" (4.2%).

@@ -43,18 +43,26 @@ ModEcho still misses most weaker links at this distance. [Full result](docs/RESU
 
 ## Try it
 
-There is no ready-made command yet, but you can run the checks on simulated data:
-
 ```bash
-git clone https://github.com/omicsedgebio/modecho
-cd modecho
-pip install -e '.[dev]'
-pytest
+pip install git+https://github.com/omicsedgebio/modecho
+modecho reads.bam transcripts.fa -o pairs.tsv
 ```
+
+**You need** nanopore direct RNA reads with pseudouridine calls from Dorado v5.1.0, aligned to transcript sequences (not a genome), sorted and indexed.
+
+**You get** one row per pair of marks, with the molecule counts behind it:
+
+| transcript | position_a | position_b | molecules | odds_ratio | artefact_odds_ratio | label |
+|---|---|---|---|---|---|---|
+| cc6m_2244 | 38 | 40 | 242 | 1.66 | 1.6 | cannot tell |
+| cc6m_2244 | 38 | 46 | 261 | 1.13 | 1.1 | no association |
+
+An odds ratio above 1 means the marks are seen together more than chance, below 1 less than chance. `artefact_odds_ratio` is the average false signal at that distance.
 
 ## Good to know
 
 - Tested so far on one mark only: pseudouridine (Ψ).
+- Marks 1 to 3 bases apart mostly get "cannot tell": the false signal is too variable there.
 - ModEcho does not find marks. It checks marks that other software has already found.
 - We found no public RNA with marks known to avoid each other, so that answer has only been checked in simulation.
 
