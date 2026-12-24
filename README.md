@@ -39,7 +39,15 @@ Nanopore sequencers can read these marks on single molecules, but marks that sit
 
 ModEcho still misses most weaker links at this distance. [Full result](docs/RESULTS.md) · [Test plan, fixed beforehand](docs/PROTOCOL.md)
 
-**Please don't use ModEcho for conclusions yet:** it has passed one test, on one mark in synthetic RNA.
+**Second test, on human ribosomal RNA:**
+
+| Marks 4 to 50 bases apart | Usual test | ModEcho |
+|---|---|---|
+| False alarms | 6.6% of pairs | 1.5% of pairs |
+
+Closer than 4 bases, the usual test was wrong about half the time, and ModEcho almost always said "cannot tell". [Full result](docs/RESULTS_2_natural_rna.md) · [Test plan, fixed beforehand](docs/PROTOCOL_2_natural_rna.md)
+
+**Please don't use ModEcho for conclusions yet:** it has passed two tests, on one mark, and has not been tried on messenger RNA.
 
 ## Try it
 
