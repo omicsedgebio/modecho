@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 class ResumingReader:
     """File-like object for tarfile's stream mode."""
 
-    def __init__(self, url, patience=3600, wait=5.0, timeout=60, connections=8, chunk=32 << 20):
+    def __init__(self, url, patience=3600, wait=5.0, timeout=60, connections=8, chunk=32 << 20, start=0):
         # patience: seconds without a single new byte before a chunk gives up. The server has bad patches of many
         # minutes, and giving up means starting the whole archive again.
         self.url, self.patience, self.wait, self.timeout = url, patience, wait, timeout
@@ -26,7 +26,7 @@ class ResumingReader:
         self.size = self.version = None
         self._lock, self._stop = threading.Lock(), threading.Event()
         self._pool = ThreadPoolExecutor(connections)
-        self._ahead, self._next_start, self._current = deque(), 0, memoryview(b"")
+        self._ahead, self._next_start, self._current = deque(), start, memoryview(b"")
 
     def _open(self, start, end):
         request = urllib.request.Request(self.url, headers={"Range": f"bytes={start}-{end - 1}"})

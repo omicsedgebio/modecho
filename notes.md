@@ -21,6 +21,8 @@ Started: 2026-12-23
 - 2026-12-24: looked at the human files of the same study: they are ribosomal RNA. Counting testable sites in replicate 1 (no links computed) showed that limiting reads per transcript starves long RNAs whose reads are short pieces. The limit now applies to depth at each position. Test plan 2 drafted.
 - 2026-12-24: test plan 2 locked, with its scoring code (`experiment/natural.py`) tested on simulated and synthetic data only.
 - 2026-12-24: natural run 51495549374 passed. False alarms 1.5% on human rRNA (usual test 6.6%), answers for 96.5% of pairs. See docs/RESULTS_2_natural_rna.md.
+- 2026-12-24: counted testable pairs in human messenger RNA (HEK293, ENA PRJEB111137, chromosome 19, two replicates; no links computed). Pairs 4 to 50 nt apart: m6A with m6A 175 and 193, m6A with pseudouridine 55 and 65, pseudouridine with pseudouridine 15 and 21. m6A is therefore the next mark to add.
+- 2026-12-24: m6A trial prepared (`notebooks/m6a_trial_colab.ipynb`). The archive holds m6A at known levels only as raw signal, in 22 GB files. `experiment/raw_slice.py` takes the first reads of one of them without downloading the rest.
 
 ## Next step
-Find out whether messenger RNA has enough pairs to test, for pseudouridine and for m6A.
+Run the m6A trial, then decide whether to measure the m6A false signal.
