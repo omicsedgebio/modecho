@@ -1,28 +1,42 @@
-"""Take the first reads of a raw file in the middle of the archive, without downloading all 22 GB of it.
-
-    python -m experiment.raw_slice OUT.pod5 [--gigabytes 1.0] [--read-ids IDS.txt]
+"""Take chosen reads out of 22 GB raw files in the middle of the archive, one small piece at a time.
 
 Raw signal hardly compresses, so gzip stores it almost as it is and decoding can start at any stored block. A POD5 file
-keeps its signal first and its list of reads last. We fetch the front of the signal and the end of the file, leave the
-middle empty, and copy the reads whose signal lies entirely in the front into a normal, small POD5 file.
+keeps its signal first and its list of reads last. We fetch the two ends once, which say where every batch of signal
+sits, then any run of batches, put them at their true place in an otherwise empty file, and copy the reads out with
+the official library.
 """
 
-import argparse
 import os
+import struct
 import tarfile
-import tempfile
 import zlib
-from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
+
+import numpy as np
 
 from experiment.download import ResumingReader
 from experiment.samples import URL
 
-HEADER_AT = 17_228_376_284  # where the entry of the first raw file starts in the archive
-NAME = "curlcake_mod_pool1/pod5/PAW60109_cfd439ee_21ec890c_8.pod5"
+
+@dataclass(frozen=True)
+class RawFile:
+    name: str
+    header_at: int  # where its entry starts in the archive
+    size: int
+
+
+RAW_FILES = (
+    RawFile("curlcake_mod_pool1/pod5/PAW60109_cfd439ee_21ec890c_8.pod5", 17_228_376_284, 22_257_743_784),
+    RawFile("curlcake_mod_pool1/pod5/PAW60109_cfd439ee_21ec890c_7.pod5", 39_488_668_887, 21_774_058_360),
+)
+HEAD = 4096
 TAIL = 90_000_000  # generous: the read list takes about 57 MB
-DRIFT = 8_000_000  # gzip adds or saves a little, so the end is not exactly where the sizes say
-MARGIN = 400_000
+DRIFT = 2_548_307 / 22_257_743_784  # gzip adds a little per byte; measured over the whole first file
+MARGIN = 3_000_000
+BATCH_START = bytes.fromhex("fffffffff80000001400000000000000")  # how every batch of signal begins in these files
+PIECE = 280  # batches, about 1 GB
+SPARE = 3  # extra batches at the end of a piece, for reads that run on into the next one
 
 
 def fetch(start, length, connections=8):
@@ -31,7 +45,9 @@ def fetch(start, length, connections=8):
     out = bytearray()
     try:
         while len(out) < length:
-            out += source.read(min(1 << 22, length - len(out)))
+            if not (block := source.read(min(1 << 22, length - len(out)))):
+                raise OSError("the archive ended early")
+            out += block
     finally:
         source.close()
     return bytes(out)
@@ -64,82 +80,127 @@ def find_end(raw):
     at = raw.find(mark)
     while at >= 0:
         end = at + len(mark)
-        following = raw[end : end + 1100].lstrip(b"\0")
-        if following.startswith(b"curlcake_mod_pool1/"):
+        if raw[end : end + 1100].lstrip(b"\0").startswith(b"curlcake_mod_pool1/"):
             return end
         at = raw.find(mark, at + 1)
     raise ValueError("end of the raw file not found")
 
 
-def build(front_bytes, workdir):
-    """A file of the right size, empty except for the front of the signal and the read list, and that front's length."""
-    with ThreadPoolExecutor(2) as pool:
-        front_job = pool.submit(fetch, HEADER_AT - MARGIN, front_bytes + 2 * MARGIN, 6)
-        first = inflate_from_middle(fetch(HEADER_AT - MARGIN, 2 * MARGIN, 1))
-        _, entry = tar_entry(first, NAME)
-        tail = inflate_from_middle(fetch(HEADER_AT + entry.size + DRIFT - TAIL, TAIL, 4))
-        front = inflate_from_middle(front_job.result())
-    front = front[tar_entry(front, NAME)[0] + 512 :]
-    tail = tail[: find_end(tail)]
-    path = Path(workdir) / "partial.pod5"
+def archive_position(raw_file, offset):
+    return raw_file.header_at + 512 + int(offset * (1 + DRIFT))
+
+
+def fetch_head(raw_file):
+    """The first bytes of a raw file, which describe its signal table."""
+    raw = inflate_from_middle(fetch(raw_file.header_at - MARGIN, 2 * MARGIN, 2))
+    at, entry = tar_entry(raw, raw_file.name)
+    if entry.size != raw_file.size:
+        raise ValueError("the raw file does not have the expected size")
+    return raw[at + 512 : at + 512 + HEAD]
+
+
+def fetch_tail(raw_file):
+    """The end of a raw file, which holds the list of its reads."""
+    raw = inflate_from_middle(fetch(archive_position(raw_file, raw_file.size) - TAIL, TAIL + MARGIN))
+    return raw[: find_end(raw)]
+
+
+def fetch_ends(raw_file, path):
+    """Save the first and last bytes of a raw file, one after the other."""
+    partial = Path(f"{path}.part")
+    partial.write_bytes(fetch_head(raw_file) + fetch_tail(raw_file))
+    partial.rename(path)
+
+
+def lay_out(path, size, ends, parts=()):
+    """A raw file of the given size with its two ends and any (offset, bytes) parts in place.
+
+    The rest is empty and takes no disk space.
+    """
+    head, tail = ends[:HEAD], ends[HEAD:]
     with open(path, "wb") as fh:
-        os.truncate(fh.fileno(), entry.size)  # the middle stays empty and takes no disk space
-        fh.write(front)
-        fh.seek(entry.size - len(tail))
-        fh.write(tail)
-    return path, len(front)
+        os.truncate(fh.fileno(), size)
+        for offset, data in [(0, head), (size - len(tail), tail), *parts]:
+            fh.seek(offset)
+            fh.write(data)
 
 
-def complete_rows(path, front_length):
-    """How many signal rows, counted from the start, lie entirely in the part we fetched."""
+def batch_starts(path):
+    """Position in the file of every batch of signal, from the index at the end of the signal table."""
     import pod5
-    import pyarrow as pa
 
     with pod5.Reader(path) as reader:
         where = reader.inner_file_reader.get_file_signal_table_location()
-    whole = pa.memory_map(str(path)).read_buffer()
-    table = pa.ipc.open_file(whole.slice(where.offset, where.length))
-    rows = 0
-    for i in range(table.num_record_batches):
-        try:
-            batch = table.get_batch(i)
-        except (pa.ArrowInvalid, OSError):  # the empty middle has begun
-            break
-        buffers = [b for column in batch.columns for b in column.buffers() if b is not None]
-        if max(b.address + b.size for b in buffers) - whole.address > front_length:
-            break
-        rows += batch.num_rows
-    return rows
+        rows = reader.signal_batch_row_count
+    with open(path, "rb") as fh:
+        end = where.offset + where.length
+        fh.seek(end - 10)
+        length = struct.unpack("<i", fh.read(4))[0]
+        fh.seek(end - 10 - length)
+        footer = fh.read(length)
+    # Arrow footer, a flatbuffer: its fourth field lists the batches as (offset, header length, padding, body length)
+    root = struct.unpack_from("<I", footer, 0)[0]
+    vtable = root - struct.unpack_from("<i", footer, root)[0]
+    field = root + struct.unpack_from("<H", footer, vtable + 4 + 2 * 3)[0]
+    listing = field + struct.unpack_from("<I", footer, field)[0]
+    count = struct.unpack_from("<I", footer, listing)[0]
+    starts = [struct.unpack_from("<q", footer, listing + 4 + 24 * i)[0] + where.offset for i in range(count)]
+    return np.array([*starts, end]), rows
 
 
-def copy_reads(partial, front_length, out, wanted=None):
-    """Copy every read whose signal lies in the front, or only the wanted ones. Returns the number copied."""
+def read_rows(path):
+    """(read ids, first signal row, last signal row) for every read in the file."""
     import pod5
 
-    rows, copied = complete_rows(partial, front_length), 0
-    with pod5.Reader(partial) as reader, pod5.Writer(out) as writer:
+    ids, first, last = [], [], []
+    with pod5.Reader(path) as reader:
         for batch in reader.read_batches():
-            last_row = [max(r.as_py()) for r in batch.columns.signal]
-            if min(last_row) >= rows:
-                break
-            for record, last in zip(batch.reads(), last_row, strict=True):
-                if last < rows and (wanted is None or str(record.read_id) in wanted):
-                    writer.add_read(record.to_read())
-                    copied += 1
+            signal = batch.columns.signal
+            offsets, rows = signal.offsets.to_numpy(), signal.values.to_numpy()
+            first.append(np.minimum.reduceat(rows, offsets[:-1] - offsets[0]))
+            last.append(np.maximum.reduceat(rows, offsets[:-1] - offsets[0]))
+        ids = [str(i) for i in reader.read_ids]
+    return ids, np.concatenate(first).astype(int), np.concatenate(last).astype(int)
+
+
+def align(raw, starts, expected):
+    """How far to shift positions in raw to get positions in the file.
+
+    The gaps between batches differ, so a run of batch beginnings with the right gaps fits in one place only.
+    """
+    found, at = set(), raw.find(BATCH_START)
+    while at >= 0:
+        found.add(at)
+        at = raw.find(BATCH_START, at + 1)
+    inside = [int(s) for s in starts if expected <= s < expected + len(raw)]
+    for candidate in sorted(found)[:4]:
+        for start in inside[:8]:
+            shift = start - candidate
+            due = [s - shift for s in inside if 0 <= s - shift < len(raw) - len(BATCH_START)]
+            if len(due) >= 3 and all(d in found for d in due):
+                return shift
+    raise ValueError("this piece does not fit the index of the raw file")
+
+
+def fetch_piece(raw_file, starts, first, last, path, ends):
+    """Lay out batches first to last - 1 of a raw file, with its read list, as a file the official library can open."""
+    begin, end = int(starts[first]), int(starts[last])
+    where = archive_position(raw_file, begin) - MARGIN
+    raw = inflate_from_middle(fetch(where, end - begin + 2 * MARGIN))
+    shift = align(raw, starts[:-1], begin - 2 * MARGIN)
+    signal = raw[begin - shift : end - shift]
+    if begin - shift < 0 or len(signal) != end - begin:
+        raise ValueError("this piece is incomplete")
+    lay_out(path, raw_file.size, ends, [(begin, signal)])
+
+
+def copy_reads(partial, out, wanted):
+    """Copy the wanted reads into a normal small POD5 file. Returns how many were copied."""
+    import pod5
+
+    copied = 0
+    with pod5.Reader(partial) as reader, pod5.Writer(out) as writer:
+        for record in reader.reads(selection=wanted):
+            writer.add_read(record.to_read())
+            copied += 1
     return copied
-
-
-def main(argv=None):
-    p = argparse.ArgumentParser()
-    p.add_argument("out")
-    p.add_argument("--gigabytes", type=float, default=1.0)
-    p.add_argument("--read-ids")
-    args = p.parse_args(argv)
-    wanted = set(Path(args.read_ids).read_text().split()) if args.read_ids else None
-    with tempfile.TemporaryDirectory(dir=Path(args.out).parent) as workdir:
-        partial, length = build(int(args.gigabytes * 1e9), workdir)
-        print(copy_reads(partial, length, args.out, wanted), "reads")
-
-
-if __name__ == "__main__":
-    main()
