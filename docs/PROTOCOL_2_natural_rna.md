@@ -1,6 +1,6 @@
 # Test plan 2: does ModEcho stay honest on natural RNA?
 
-Status: **draft** (2026-12-23). It is locked by a commit before any link or exclusion is computed from these data.
+Status: **locked** (2026-12-23). Locked before any link or exclusion was computed from these data. Any later change is listed as a deviation, with its reason.
 
 ## Question
 
@@ -39,7 +39,7 @@ This count exposed a fault: limiting reads per RNA left long RNAs with too few r
 
 ## Method
 
-The `modecho` command with its default settings, on each file separately. The false-signal level stays the one measured on synthetic RNA. Nothing is refitted. The usual test and the published adjustment (see the first plan) are run on the same molecules.
+The `modecho` command with its default settings, on each file separately. The false-signal level stays the one measured on synthetic RNA. Nothing is refitted. The usual test and the published adjustment (see the first plan) are run on the same molecules. ModEcho and the usual test judge each file as a whole; the published adjustment judges each RNA separately, as in the first test. The code is `experiment/natural.py`.
 
 ## Answers
 
