@@ -30,6 +30,7 @@ pythonpath = ["."]  # lets tests import experiment/, which is not part of the in
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+extend-exclude = ["notebooks"]  # Colab cells are written to be read, not imported
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
