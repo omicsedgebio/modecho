@@ -26,6 +26,7 @@ Started: 2026-12-23
 - 2026-12-24: m6A trial run on a free Colab GPU (1,827 reads, calibration RNAs only, no pairs). Calls rise with the real level: 1.3, 12.9, 27.2, 48.4 and 61.4% at 0, 25, 50, 75 and 100% with model v5.2.0.
 - 2026-12-24: test plan 3 (m6A) drafted, with its code. `experiment/raw_slice.py` can now fetch any part of a raw file, using the file's own index to place it exactly. `experiment/m6a_calls.py` does the job in 45 pieces that survive a stop. Rehearsed on 91 real reads: none lost, and all 91 landed on the RNA the authors recorded.
 - 2026-12-24: the BAM of barcode 26 read cleanly to its end this time (244,589 usable reads), so the failure in run 51476749463 was not a damaged public file.
+- 2026-12-24: test plan 3 locked, unchanged apart from the status line.
 
 ## Next step
-Review and lock `docs/PROTOCOL_3_m6a.md`, then run `notebooks/m6a_full_colab.ipynb`.
+Run `notebooks/m6a_full_colab.ipynb`.

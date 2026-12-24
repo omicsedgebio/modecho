@@ -1,6 +1,6 @@
 # Test plan 3: are links and exclusions between m6A marks real, or a sequencing artefact?
 
-Status: **draft** (2026-12-24). The analysis refuses to run until this says locked. After that, any change is listed as a deviation, with its reason.
+Status: **locked** (2026-12-24). Locked before the full set of reads was called and before any link or exclusion between m6A sites was computed. Any later change is listed as a deviation, with its reason.
 
 ## Why m6A
 
